@@ -64,7 +64,7 @@ class DesktopSyncService {
   static const syncUnavailableMessage = 'connectorSyncTemporarilyUnavailable';
 
   static const _nodesPath = '/api/agent-server/v1/nodes';
-  static const _autoInterval = Duration(minutes: 10);
+  static const _autoInterval = Duration(hours: 1);
   @visibleForTesting
   late http.Client client = http.Client();
   @visibleForTesting
