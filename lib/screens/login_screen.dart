@@ -331,13 +331,6 @@ class _LoginScreenState extends State<LoginScreen> {
               if (NetworkAccessPolicy.instance.dedicated) ...[
                 _infoRow(context, context.l10n.get('teamDedicated'),
                     NetworkAccessPolicy.instance.teamName),
-                _infoRow(
-                    context,
-                    context.l10n.get('serviceValidity'),
-                    NetworkAccessPolicy.instance.validUntil
-                            ?.toLocal()
-                            .toString() ??
-                        '-'),
               ],
               _infoRow(context, context.l10n.get('lastSyncTime'), lastSync),
               const SizedBox(height: 4),
