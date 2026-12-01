@@ -94,13 +94,11 @@ def build_table(repo: str, tag: str, assets: dict[str, str]) -> str:
     rows = [
         "| 平台 | 架构 | 测试状态 | 下载 |",
         "|------|------|----------|------|",
-        f"| macOS | arm64 | ✅ 已测试 | {format_links(assets, [('DMG', macos_dmg)])} |",
-        f"| macOS | x64 | ⚠️ 未测试 | {format_links(assets, [('DMG', macos_intel_dmg)])} |",
-        f"| Linux | x64 | ⚠️ 未测试 | {format_links(assets, [('DEB', linux_deb), ('RPM', linux_rpm), ('AppImage', linux_appimage), ('TAR.GZ', linux_tar), ('ZIP', linux_zip)])} |",
-        "| Linux | arm64 | ⚠️ 未测试 | — |",
-        f"| Windows | x64 | ✅ 已测试 | {format_links(assets, [('Portable EXE', windows_portable), ('ZIP', windows_zip), ('MSI', windows_msi)])} |",
-        f"| Android | arm64 | ⚠️ 未测试 | {format_links(assets, [('APK', android_apk)])} |",
-        f"| iOS | arm64 | ✅ 已测试 | {format_links(assets, [('IPA', ios_ipa)])} |",
+        f"| macOS   | arm64 | ✅ 已测试 | {format_links(assets, [('DMG', macos_dmg)])} |",
+        f"| Linux   | x64   | ✅ 已测试 | {format_links(assets, [('DEB', linux_deb), ('RPM', linux_rpm), ('AppImage', linux_appimage), ('TAR.GZ', linux_tar), ('ZIP', linux_zip)])} |",
+        f"| Windows | x64   | ✅ 已测试 | {format_links(assets, [('Portable EXE', windows_portable), ('ZIP', windows_zip), ('MSI', windows_msi)])} |",
+        f"| Android | arm64 | ✅ 已测试 | {format_links(assets, [('APK', android_apk)])} |",
+        f"| iOS | arm64     | ✅ 已测试 | {format_links(assets, [('IPA', ios_ipa)])} |",
         "",
         f"> 自动更新：当前下载链接指向 GitHub Release [`{tag}`](https://github.com/{repo}/releases/tag/{quote(tag)}).",
     ]

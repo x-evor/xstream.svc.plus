@@ -37,6 +37,7 @@ class PackageClassification:
 EXACT_CLASSIFICATIONS: dict[str, PackageClassification] = {
     "xconnect-macos-x64.dmg": PackageClassification("macos", "dmg", "x64", True, "end_user", 11),
     "xconnect.dmg": PackageClassification("macos", "dmg", "arm64", True, "end_user", 10),
+    "xconnect-x86_64.dmg": PackageClassification("macos", "dmg", "x86_64", True, "end_user", 12),
     "xconnect-windows-portable.exe": PackageClassification("windows", "exe", "x64", True, "end_user", 5),
     "xconnect-windows.msi": PackageClassification("windows", "msi", "x64", True, "end_user", 10),
     "xconnect-windows.zip": PackageClassification("windows", "zip", "x64", False, "end_user", 20),
@@ -49,7 +50,7 @@ EXACT_CLASSIFICATIONS: dict[str, PackageClassification] = {
     "xconnect.ipa": PackageClassification("ios", "ipa", "arm64", False, "sideload", 10),
 }
 
-SNAPSHOT_DMG_RE = re.compile(r"^xconnect-latest-[0-9a-f]+\.dmg$", re.IGNORECASE)
+SNAPSHOT_DMG_RE = re.compile(r"^xconnect-latest-[0-9a-f]+(?:-x86_64)?\.dmg$", re.IGNORECASE)
 
 
 def classify_artifact(name: str) -> PackageClassification | None:
