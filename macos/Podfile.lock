@@ -1,93 +1,15 @@
 PODS:
-  - connectivity_plus (0.0.1):
-    - FlutterMacOS
-  - file_picker (0.0.1):
-    - FlutterMacOS
   - FlutterMacOS (1.0.0)
-  - mobile_scanner (7.0.0):
-    - Flutter
-    - FlutterMacOS
-  - network_info_plus (0.0.1):
-    - FlutterMacOS
-  - package_info_plus (0.0.1):
-    - FlutterMacOS
-  - shared_preferences_foundation (0.0.1):
-    - Flutter
-    - FlutterMacOS
-  - sqlite3 (3.52.0):
-    - sqlite3/common (= 3.52.0)
-  - sqlite3/common (3.52.0)
-  - sqlite3/dbstatvtab (3.52.0):
-    - sqlite3/common
-  - sqlite3/fts5 (3.52.0):
-    - sqlite3/common
-  - sqlite3/math (3.52.0):
-    - sqlite3/common
-  - sqlite3/perf-threadsafe (3.52.0):
-    - sqlite3/common
-  - sqlite3/rtree (3.52.0):
-    - sqlite3/common
-  - sqlite3/session (3.52.0):
-    - sqlite3/common
-  - sqlite3_flutter_libs (0.0.1):
-    - Flutter
-    - FlutterMacOS
-    - sqlite3 (~> 3.52.0)
-    - sqlite3/dbstatvtab
-    - sqlite3/fts5
-    - sqlite3/math
-    - sqlite3/perf-threadsafe
-    - sqlite3/rtree
-    - sqlite3/session
-  - url_launcher_macos (0.0.1):
-    - FlutterMacOS
 
 DEPENDENCIES:
-  - connectivity_plus (from `Flutter/generated/.symlinks/plugins/connectivity_plus/macos`)
-  - file_picker (from `Flutter/generated/.symlinks/plugins/file_picker/macos`)
   - FlutterMacOS (from `Flutter/generated`)
-  - mobile_scanner (from `Flutter/generated/.symlinks/plugins/mobile_scanner/darwin`)
-  - network_info_plus (from `Flutter/generated/.symlinks/plugins/network_info_plus/macos`)
-  - package_info_plus (from `Flutter/generated/.symlinks/plugins/package_info_plus/macos`)
-  - shared_preferences_foundation (from `Flutter/generated/.symlinks/plugins/shared_preferences_foundation/darwin`)
-  - sqlite3_flutter_libs (from `Flutter/generated/.symlinks/plugins/sqlite3_flutter_libs/darwin`)
-  - url_launcher_macos (from `Flutter/generated/.symlinks/plugins/url_launcher_macos/macos`)
-
-SPEC REPOS:
-  trunk:
-    - sqlite3
 
 EXTERNAL SOURCES:
-  connectivity_plus:
-    :path: Flutter/generated/.symlinks/plugins/connectivity_plus/macos
-  file_picker:
-    :path: Flutter/generated/.symlinks/plugins/file_picker/macos
   FlutterMacOS:
     :path: Flutter/generated
-  mobile_scanner:
-    :path: Flutter/generated/.symlinks/plugins/mobile_scanner/darwin
-  network_info_plus:
-    :path: Flutter/generated/.symlinks/plugins/network_info_plus/macos
-  package_info_plus:
-    :path: Flutter/generated/.symlinks/plugins/package_info_plus/macos
-  shared_preferences_foundation:
-    :path: Flutter/generated/.symlinks/plugins/shared_preferences_foundation/darwin
-  sqlite3_flutter_libs:
-    :path: Flutter/generated/.symlinks/plugins/sqlite3_flutter_libs/darwin
-  url_launcher_macos:
-    :path: Flutter/generated/.symlinks/plugins/url_launcher_macos/macos
 
 SPEC CHECKSUMS:
-  connectivity_plus: 0a976dfd033b59192912fa3c6c7b54aab5093802
-  file_picker: e716a70a9fe5fd9e09ebc922d7541464289443af
   FlutterMacOS: c232990155153907050900a2e175c7773903ba4e
-  mobile_scanner: 77265f3dc8d580810e91849d4a0811a90467ed5e
-  network_info_plus: 2cb02d8435635eae13b3b79279681985121cf30c
-  package_info_plus: 12f1c5c2cfe8727ca46cbd0b26677728972d9a5b
-  shared_preferences_foundation: 5086985c1d43c5ba4d5e69a4e8083a389e2909e6
-  sqlite3: a51c07cf16e023d6c48abd5e5791a61a47354921
-  sqlite3_flutter_libs: f9114e4bbe1f2e03dd543373c53d23245982ca13
-  url_launcher_macos: 175a54c831f4375a6cf895875f716ee5af3888ce
 
 PODFILE CHECKSUM: dc943d6132e6740ea0dce0cccb27e66312449b1b
 

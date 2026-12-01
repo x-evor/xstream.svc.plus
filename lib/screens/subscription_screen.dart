@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:io';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import '../../utils/global_config.dart';
 import '../../utils/native_bridge.dart';
 import '../../utils/app_logger.dart';

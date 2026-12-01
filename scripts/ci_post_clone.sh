@@ -16,8 +16,8 @@ REPO_PATH="${CI_PRIMARY_REPOSITORY_PATH:-$CI_WORKSPACE/repository}"
 cd "$REPO_PATH"
 
 # ─── 1. Install Flutter SDK ───────────────────────────────────────────
-FLUTTER_VERSION="3.24.3"
-FLUTTER_HOME="$HOME/flutter"
+FLUTTER_VERSION="3.50.1"
+FLUTTER_HOME="$HOME/flutter-$FLUTTER_VERSION"
 
 if [ ! -d "$FLUTTER_HOME" ]; then
   echo ">>> Installing Flutter $FLUTTER_VERSION..."

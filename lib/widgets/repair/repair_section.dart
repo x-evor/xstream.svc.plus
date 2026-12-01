@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -40,8 +40,7 @@ Future<List<ConflictFinding>> scanThisDevice() async {
             vpnTransportActive: await hasVpnInterface(),
             reportedStatus: status?.status ?? 'not_configured',
             alwaysOnVpnPackage: consent['alwaysOnVpnPackage'] as String?,
-            ownPackage:
-                consent['ownPackage'] as String? ?? 'plus.svc.xconnect',
+            ownPackage: consent['ownPackage'] as String? ?? 'plus.svc.xconnect',
           ),
         ),
       );
