@@ -13,6 +13,12 @@ analyzer:
   exclude:
     - vx/**
     - plugins/xconnect_one_bridge/test/**
+    - build/**
+    - android/**
+    - ios/**
+    - windows/**
+    - macos/**
+    - linux/**
 
 linter:
   rules:

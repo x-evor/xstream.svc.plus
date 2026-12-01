@@ -176,6 +176,48 @@ void main() {
     expect(VpnConfig.nodes.single.managedNodeId, 'node-a');
   });
 
+  test('invalid node later in a snapshot preserves the last published cache',
+      () async {
+    final previousNode = VpnConfig.nodes.single;
+    final savedFile = File(previousNode.configPath);
+    final previousConfig = await savedFile.readAsString();
+    final previousSync = SyncStateStore.instance.summary.value.lastSuccessAt;
+
+    sync.client = MockClient((request) async {
+      if (request.url.path.endsWith('/network-access')) {
+        return http.Response(jsonEncode(access), 200);
+      }
+      if (request.url.path.endsWith('/nodes')) {
+        return http.Response(
+          jsonEncode([
+            {
+              ...nodes.single,
+              'vless_uri': nodes.single['vless_uri']!
+                  .replaceFirst('edge.example', 'new-edge.example'),
+            },
+            {
+              ...nodes.single,
+              'id': 'node-b',
+              'vless_uri': 'vless://',
+            },
+          ]),
+          200,
+        );
+      }
+      return http.Response('', 404);
+    });
+
+    expect((await sync.syncNow()).success, isFalse);
+    expect(await savedFile.readAsString(), previousConfig);
+    expect(VpnConfig.allNodes.single.managedNodeId, 'node-a');
+    expect(policy.authorizedNodeIds, {'node-a'});
+    expect(SyncStateStore.instance.summary.value.lastSuccessAt, previousSync);
+    await session.init();
+    await VpnConfig.load();
+    expect(VpnConfig.nodes.single.configPath, previousNode.configPath);
+    expect(await savedFile.readAsString(), previousConfig);
+  });
+
   test('another account cannot restore the cached authorization', () async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('session.username', 'other@example');
@@ -250,6 +292,8 @@ void main() {
 
   test('expired login retains credentials and saved managed files', () async {
     final saved = VpnConfig.allNodes.single;
+    final savedFile = File(saved.configPath);
+    final savedConfig = await savedFile.readAsString();
     session.onSessionReset = sync.clearManagedConnections;
     sync.client = MockClient(
       (_) async => http.Response('{"error":"invalid or expired token"}', 401),
@@ -262,7 +306,11 @@ void main() {
     expect(session.sessionToken, 'test-session');
     expect(VpnConfig.nodes, isEmpty);
     expect(VpnConfig.allNodes.single.configPath, saved.configPath);
-    expect(await File(saved.configPath).exists(), isTrue);
+    await session.init();
+    await VpnConfig.load();
+    expect(VpnConfig.nodes, isEmpty);
+    expect(VpnConfig.allNodes.single.configPath, saved.configPath);
+    expect(await savedFile.readAsString(), savedConfig);
   });
 
   for (final endpoint in ['access', 'nodes']) {
@@ -695,7 +743,7 @@ void main() {
   );
 
   test(
-    'cache lifetime is bounded even when the login token remains stored',
+    'offline access survives more than 24 hours when team authorization remains valid',
     () async {
       final prefs = await SharedPreferences.getInstance();
       final cache = jsonDecode(prefs.getString('network.cachedAccess')!) as Map;
@@ -705,13 +753,13 @@ void main() {
       await prefs.setString('network.cachedAccess', jsonEncode(cache));
       await session.init();
       expect(session.isLoggedIn, isTrue);
-      expect(policy.active, isFalse);
-      expect(VpnConfig.nodes, isEmpty);
+      expect(policy.active, isTrue);
+      expect(VpnConfig.nodes.single.managedNodeId, 'node-a');
     },
   );
 
   test(
-    'expired team validity rejects an otherwise fresh offline cache',
+    'offline cache survives locally expired team validity',
     () async {
       final prefs = await SharedPreferences.getInstance();
       final cache = jsonDecode(prefs.getString('network.cachedAccess')!) as Map;
@@ -719,8 +767,8 @@ void main() {
           DateTime.now().subtract(const Duration(seconds: 1)).toIso8601String();
       await prefs.setString('network.cachedAccess', jsonEncode(cache));
       await session.init();
-      expect(policy.active, isFalse);
-      expect(VpnConfig.nodes, isEmpty);
+      expect(policy.active, isTrue);
+      expect(VpnConfig.nodes.single.managedNodeId, 'node-a');
     },
   );
 
@@ -732,6 +780,128 @@ void main() {
       expect(raw, isNot(contains('test-session')));
       expect(raw, isNot(contains('vless://')));
       expect(raw, isNot(contains('11111111-1111-4111-8111-111111111111')));
+    },
+  );
+
+  test(
+    'personal mode retains usable local configs across expired session and restart',
+    () async {
+      final personalAccess = {
+        'mode': 'personal',
+        'allowed': true,
+        'accountId': 'account-a',
+      };
+      sync.client = MockClient((request) async {
+        if (request.url.path.endsWith('/network-access')) {
+          return http.Response(jsonEncode(personalAccess), 200);
+        }
+        if (request.url.path.endsWith('/nodes')) {
+          return http.Response(jsonEncode(nodes), 200);
+        }
+        return http.Response('', 404);
+      });
+      expect((await sync.syncNow()).success, isTrue);
+      expect(policy.dedicated, isFalse);
+      expect(policy.active, isTrue);
+      expect(VpnConfig.nodes.single.managedNodeId, 'node-a');
+
+      session.onSessionReset = sync.clearManagedConnections;
+      sync.client = MockClient(
+        (_) async => http.Response('{"error":"invalid or expired token"}', 401),
+      );
+      final expired = await sync.syncNow();
+      expect(expired.success, isFalse);
+      expect(expired.message, DesktopSyncService.sessionExpiredMessage);
+      expect(policy.active, isTrue);
+      expect(VpnConfig.nodes.single.managedNodeId, 'node-a');
+
+      await session.init();
+      await VpnConfig.load();
+      expect(policy.active, isTrue);
+      expect(VpnConfig.nodes.single.managedNodeId, 'node-a');
+    },
+  );
+
+  test(
+    'renewed team validUntil followed by 503 preserves cached access across restart',
+    () async {
+      final renewedAccess = {
+        ...access,
+        'team': {
+          'name': 'Team A',
+          'validUntil':
+              DateTime.now().add(const Duration(hours: 24)).toIso8601String(),
+        },
+      };
+      sync.client = MockClient(
+        (request) async => request.url.path.endsWith('/network-access')
+            ? http.Response(jsonEncode(renewedAccess), 200)
+            : http.Response('', 503),
+      );
+      expect((await sync.syncNow()).success, isFalse);
+      expect(policy.active, isTrue);
+      expect(VpnConfig.nodes.single.managedNodeId, 'node-a');
+
+      await session.init();
+      await VpnConfig.load();
+      expect(policy.active, isTrue);
+      expect(VpnConfig.nodes.single.managedNodeId, 'node-a');
+    },
+  );
+
+  test(
+    'same-account relogin keeps cached configs usable when post-login sync fails',
+    () async {
+      var newRequest = false;
+      final finished = Completer<void>();
+      sync.client = MockClient((request) async {
+        if (request.headers['Authorization'] == 'Bearer session-relogin') {
+          if (request.url.path.endsWith('/network-access')) {
+            return http.Response(jsonEncode(access), 200);
+          }
+          if (request.url.path.endsWith('/nodes')) {
+            newRequest = true;
+            return http.Response('', 503);
+          }
+        }
+        return http.Response('', 503);
+      });
+      void onSync() {
+        if (!sync.syncing.value && newRequest && !finished.isCompleted) {
+          finished.complete();
+        }
+      }
+
+      sync.syncing.addListener(onSync);
+      try {
+        await sync.init();
+        final login = await http.runWithClient(
+          () => session.login(
+            identifier: 'member@example',
+            password: 'fixture-only',
+          ),
+          () => MockClient(
+            (_) async => http.Response(
+              jsonEncode({
+                'token': 'session-relogin',
+                'user': {'email': 'member@example'},
+              }),
+              200,
+            ),
+          ),
+        );
+        expect(login.success, isTrue);
+        await finished.future.timeout(const Duration(seconds: 5));
+        expect(policy.active, isTrue);
+        expect(VpnConfig.nodes.single.managedNodeId, 'node-a');
+
+        await session.init();
+        await VpnConfig.load();
+        expect(policy.active, isTrue);
+        expect(VpnConfig.nodes.single.managedNodeId, 'node-a');
+      } finally {
+        sync.syncing.removeListener(onSync);
+      }
     },
   );
 }

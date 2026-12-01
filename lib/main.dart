@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'services/notifications/quota_notifications.dart';
 import 'widgets/quota_notification_button.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'screens/home_screen.dart';
 import 'screens/settings_screen.dart';
@@ -9,7 +9,10 @@ import 'screens/subscription_screen.dart';
 import 'screens/help_screen.dart';
 import 'screens/about_screen.dart';
 import 'screens/login_screen.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_localizations/flutter_localizations.dart'
+    show GlobalWidgetsLocalizations;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show GlobalCupertinoLocalizations;
 import 'l10n/app_localizations.dart';
 import 'utils/app_theme.dart';
 import 'utils/native_bridge.dart';
@@ -19,6 +22,7 @@ import 'utils/global_config.dart'
     show GlobalState, DnsConfig, XhttpAdvancedConfig;
 import 'services/experimental/experimental_features.dart';
 import 'services/telemetry/telemetry_service.dart';
+import 'services/enterprise_http_overrides.dart';
 import 'services/vpn_config_service.dart';
 import 'services/global_proxy_service.dart';
 import 'services/permission_guide_service.dart';
@@ -55,6 +59,7 @@ String getQrCodeData(img.Image image) {
 
 void main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
+  await EnterpriseHttpOverrides.install();
   await AppVersionService.init();
   await TelemetryService.init();
   await DnsConfig.init();

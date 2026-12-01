@@ -49,7 +49,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  FLUTTER_VERSION: 3.41.4
+  FLUTTER_VERSION: 3.50.1
   GO_VERSION: "1.26.4"
   XCONNECT_APPLE_TEAM_ID: N3G9T67W78
   XCONNECT_APP_GROUP_ID: group.plus.svc.xconnect
@@ -120,6 +120,7 @@ jobs:
             artifact_name: build-linux-x64
             artifact_paths: |
               build/linux/x64/release/bundle/xconnect-linux.zip
+              build/linux/x64/release/bundle/xconnect-linux-x64.tar.gz
               build/linux/x64/release/AppImage/xconnect-linux.AppImage
               build/linux/x64/release/packages/*.deb
               build/linux/x64/release/packages/*.rpm
@@ -128,12 +129,19 @@ jobs:
             runs_on: windows-2022
             artifact_name: build-windows-x64
             artifact_paths: |
+              build/windows/x64/portable/*.exe
               build/windows/x64/runner/Release/xconnect-windows.zip
               build/windows/x64/runner/Release/*.msi
           - platform: macos
             arch: arm64
             runs_on: macos-26
             artifact_name: build-macos-arm64
+            artifact_paths: |
+              build/macos/*.dmg
+          - platform: macos
+            arch: x64
+            runs_on: macos-26
+            artifact_name: build-macos-x64
             artifact_paths: |
               build/macos/*.dmg
           - platform: ios
@@ -198,7 +206,7 @@ jobs:
         uses: actions/setup-java@3a4f6e1af504cf6a31855fa899c6aa5355ba6c12 # v4.7.0
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Load Vault secrets (Android)
         id: vault_android
@@ -297,6 +305,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: write
     needs:
       - prepare-release
       - release
@@ -308,6 +317,7 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
 
       - name: Refresh README download links
+        continue-on-error: true
         shell: bash
         run: bash ./scripts/ci/update_readme_from_release.sh
         env:
