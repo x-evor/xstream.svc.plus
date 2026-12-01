@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import '../../services/vpn_config_service.dart';
 import '../../utils/global_config.dart';
 import '../../utils/tun_config_guard.dart';
+import '../../utils/atomic_file.dart';
 
 class XrayConfigWriteResult {
   final String path;
@@ -29,9 +30,8 @@ class XrayConfigWriter {
     final fileName = 'node-$code-config.json';
     final path = await GlobalApplicationConfig.getXrayConfigFilePath(fileName);
     final file = File(path);
-    await file.create(recursive: true);
     final guarded = guardTunInterfaceFieldsForWrite(json);
-    await file.writeAsString(guarded.json);
+    await writeStringAtomically(file, guarded.json);
     return path;
   }
 
@@ -69,7 +69,6 @@ class XrayConfigWriter {
     final fileName = 'node-$code-config.json';
     final path = await GlobalApplicationConfig.getXrayConfigFilePath(fileName);
     final file = File(path);
-    await file.create(recursive: true);
     final guarded = guardTunInterfaceFieldsForWrite(json);
     final newBytes = utf8.encode(guarded.json);
     final newDigest = (await Sha256().hash(newBytes)).bytes;
@@ -86,7 +85,7 @@ class XrayConfigWriter {
       }
     }
     if (modified) {
-      await file.writeAsString(guarded.json);
+      await writeStringAtomically(file, guarded.json);
     }
     return XrayConfigWriteResult(path: path, modified: modified);
   }

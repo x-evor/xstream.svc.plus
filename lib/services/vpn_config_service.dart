@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import '../utils/global_config.dart';
+import '../utils/atomic_file.dart';
 import '../utils/native_bridge.dart';
 import '../utils/tun_config_guard.dart';
 import '../utils/validators.dart';
@@ -356,8 +357,7 @@ class VpnConfig {
   static Future<String> saveToFile() async {
     final path = await GlobalApplicationConfig.getLocalConfigPath();
     final file = File(path);
-    await file.create(recursive: true);
-    await file.writeAsString(exportToJson());
+    await writeStringAtomically(file, exportToJson());
     try {
       await SqliteNodeStore.replaceAll(_nodes.map((e) => e.toJson()).toList());
     } catch (e) {
@@ -1844,8 +1844,8 @@ class VpnConfig {
               (rule['ip'] as List).contains('10.0.0.0/8') ||
               (rule['ip'] as List).contains('192.168.0.0/16') ||
               (rule['ip'] as List).contains('geoip:private')) &&
-          !(rule['ip'] as List).any(
-              (e) => e is String && e.startsWith('geoip:') && e != 'geoip:private')) {
+          !(rule['ip'] as List).any((e) =>
+              e is String && e.startsWith('geoip:') && e != 'geoip:private')) {
         return false;
       }
       if (type == 'field' &&

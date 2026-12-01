@@ -42,7 +42,7 @@ void main() {
     await XhttpAdvancedConfig.init();
     ClientTuning.profileForTesting = null;
     await session.init();
-    session.onSessionReset = sync.clearManagedConnections;
+    session.onSessionReset = sync.suspendManagedAccess;
   });
 
   tearDown(() async {

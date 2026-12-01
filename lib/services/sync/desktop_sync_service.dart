@@ -79,7 +79,6 @@ class DesktopSyncService {
   Future<String> Function()? refreshIosPacketTunnelProfileForTesting;
   final syncing = ValueNotifier<bool>(false);
   Timer? _timer;
-  Timer? _expiryTimer;
   bool _initialized = false;
   bool _running = false;
 
@@ -87,16 +86,14 @@ class DesktopSyncService {
     if (_initialized) return;
     _initialized = true;
     // Session is initialized before node restoration in main().
-    SessionManager.instance.onSessionReset = clearManagedConnections;
+    SessionManager.instance.onSessionReset = suspendManagedAccess;
     await SyncStateStore.instance.init();
-    _scheduleAccessExpiry();
     SessionManager.instance.status.addListener(_onSessionChanged);
     _onSessionChanged();
   }
 
   void dispose() {
     _timer?.cancel();
-    _expiryTimer?.cancel();
     SessionManager.instance.onSessionReset = null;
     SessionManager.instance.status.removeListener(_onSessionChanged);
     _initialized = false;
@@ -154,7 +151,7 @@ class DesktopSyncService {
             purgeOwner = '${session.baseUrl.value}|$accountId';
           }
         }
-        return await _stopManagedAccess(accessStop, purgeOwner, generation);
+        return await _stopManagedAccess(accessStop, generation);
       }
       if (accessResponse.statusCode == 404 && !policy.dedicated) {
         owner = purgeOwner ?? owner;
@@ -164,14 +161,17 @@ class DesktopSyncService {
         if (access is! Map<String, dynamic>) {
           throw const FormatException('Invalid network access');
         }
+        if (access['allowed'] == false) {
+          // A denial without an explicit enforcement reason is not authority
+          // to withdraw cached configurations.
+          return _syncUnavailable(generation);
+        }
         owner =
             '${session.baseUrl.value}|${access["accountId"] ?? session.currentUser.value}';
         await policy.apply(access, owner);
         purgeOwner = owner;
       } else if (accessResponse.statusCode == 403) {
-        policy.invalidate(signedIn: true);
-        await clearManagedConnections();
-        throw const FormatException('Network access denied');
+        return _syncUnavailable(generation);
       } else {
         // A transient service/network failure must not erase the last local
         // managed snapshot. Deletion needs an explicit enforcement code, not
@@ -190,8 +190,7 @@ class DesktopSyncService {
         );
       }
       if (!policy.allowed) {
-        await clearManagedConnections();
-        throw const FormatException('Team access is inactive');
+        return _syncUnavailable(generation);
       }
       if (generation != session.generation) {
         return const DesktopSyncResult(
@@ -213,14 +212,10 @@ class DesktopSyncService {
       }
       final nodeStop = _explicitStopReason(response);
       if (nodeStop != null) {
-        return await _stopManagedAccess(nodeStop, purgeOwner, generation);
+        return await _stopManagedAccess(nodeStop, generation);
       }
       if (response.statusCode == 403) {
-        policy.invalidate(signedIn: true);
-        await clearManagedConnections();
-        const message = '账号没有可用节点';
-        await SyncStateStore.instance.recordError(message);
-        return const DesktopSyncResult(success: false, message: message);
+        return _syncUnavailable(generation);
       }
       if (response.statusCode != 200) {
         // Keep the last successful managed snapshot for offline use. The
@@ -242,11 +237,9 @@ class DesktopSyncService {
         throw const FormatException('Invalid managed node snapshot');
       }
       if (nodes.isEmpty) {
-        policy.invalidate(signedIn: true);
-        await clearManagedConnections();
-        const message = '服务端当前没有可用节点';
-        await SyncStateStore.instance.recordError(message);
-        return const DesktopSyncResult(success: false, message: message);
+        // Empty or partial responses can result from a backend incident. Keep
+        // the prior snapshot until a non-empty replacement is fully saved.
+        return _syncUnavailable(generation);
       }
 
       // Render the whole snapshot before changing any cached files.
@@ -266,14 +259,12 @@ class DesktopSyncService {
         configs.add((node, config!));
       }
 
-      final retained = <String>{};
       final activeNodeName = GlobalState.activeNodeName.value.trim();
       var anyConfigModified = false;
       var activeConfigUpdated = false;
       String? activeUpdatedNodeName;
       for (final (node, config) in configs) {
         if (generation != session.generation) {
-          await clearManagedConnections();
           return const DesktopSyncResult(
             success: false,
             message: 'Session changed',
@@ -300,7 +291,6 @@ class DesktopSyncService {
           routingPool: node.routingPool,
           pricingGroup: node.pricingGroup,
         );
-        retained.add(name);
         if (writeResult.modified) {
           anyConfigModified = true;
           if (activeNodeName.isNotEmpty && name == activeNodeName) {
@@ -310,23 +300,14 @@ class DesktopSyncService {
         }
       }
       if (generation != session.generation) {
-        await clearManagedConnections();
         return const DesktopSyncResult(
           success: false,
           message: 'Session changed',
         );
       }
-      policy.authorizedNodeIds = nodes.map((n) => n.id).toSet();
-      if (policy.dedicated) {
-        await _stopUnauthorizedActiveNode();
-        if (generation != session.generation) {
-          return const DesktopSyncResult(
-            success: false,
-            message: 'Session changed',
-          );
-        }
-      }
-      await XrayConfigWriter.pruneSyncedNodes(retained);
+      policy.authorizedNodeIds.addAll(nodes.map((n) => n.id));
+      // Keep older local profiles. Server enforcement, not snapshot omission,
+      // controls whether a connection remains available.
       policy.pending = false;
       await _refreshClientTuning(
         session,
@@ -356,7 +337,6 @@ class DesktopSyncService {
       } else if (anyConfigModified) {
         await _refreshPersistedIosProfileIfApplicable();
       }
-      _scheduleAccessExpiry();
       GlobalState.nodeListRevision.value++;
       if (QuotaNotifications.instance.notice == 'quotaPaused') {
         await QuotaNotifications.instance.update(null);
@@ -421,16 +401,11 @@ class DesktopSyncService {
     if (verification != null) {
       final stop = _explicitStopReason(verification);
       if (stop != null) {
-        return _stopManagedAccess(stop, purgeOwner, generation);
+        return _stopManagedAccess(stop, generation);
       }
       if (_isRejectedSession(verification)) {
-        // Dedicated enterprise team mode withdraws node access when the session
-        // expires; personal mode retains the last authorized local snapshot so
-        // an expired login never leaves the user without working VLESS configs.
-        if (NetworkAccessPolicy.instance.dedicated ||
-            !NetworkAccessPolicy.instance.active) {
-          await clearManagedConnections();
-        }
+        // Session expiry blocks synchronization only. Preserve the last
+        // successful local access snapshot; the service controls tunnel access.
         if (generation != session.generation) {
           return const DesktopSyncResult(
             success: false,
@@ -513,45 +488,22 @@ class DesktopSyncService {
     }
   }
 
-  Future<void> _stopUnauthorizedActiveNode() async {
-    final active = GlobalState.activeNodeName.value;
-    if (active.trim().isEmpty) return;
-    final node = VpnConfig.getNodeByName(active);
-    if (node == null || VpnConfig.canUseNode(node)) return;
-    await NativeBridge.stopNodeForTunnel();
-    await NativeBridge.stopNodeService(active);
-    GlobalState.activeNodeName.value = '';
-  }
-
-  void _scheduleAccessExpiry() {
-    _expiryTimer?.cancel();
-    final policy = NetworkAccessPolicy.instance;
-    final expiry = policy.expiresAt;
-    if (expiry == null) return;
-    _expiryTimer = Timer(expiry.difference(DateTime.now()), () {
-      policy.invalidate(signedIn: SessionManager.instance.isLoggedIn);
-      unawaited(clearManagedConnections());
-    });
-  }
-
-  /// Withdraw access and server tuning, retaining all managed files/records.
-  /// Only explicit enforcement below or a successful replacement can prune.
-  Future<void> clearManagedConnections() async {
-    _expiryTimer?.cancel();
+  /// Suspend local synchronization state without deleting or stopping configs.
+  /// The service remains responsible for disconnecting restricted sessions.
+  Future<void> suspendManagedAccess() async {
     final policy = NetworkAccessPolicy.instance;
     policy.invalidate(signedIn: SessionManager.instance.isLoggedIn);
     // Invalidate in-flight tuning requests before any await below.
     final tuningCleared = ClientTuning.clear();
     await policy.clearCachedAccess();
-    await _stopUnauthorizedActiveNode();
     await tuningCleared;
     // Withdraw server overrides from the persisted Packet Tunnel profile too.
     unawaited(NativeBridge.refreshPersistedTunnelProfileTuning());
     GlobalState.nodeListRevision.value++;
   }
 
-  /// Suspension is the default. Only these authoritative machine codes permit
-  /// deleting the affected account's managed files; custom imports never do.
+  /// Suspension is the default. Only authoritative service codes can suspend
+  /// managed access; local configuration files are never deleted by sync.
   static String? _explicitStopReason(http.Response response) {
     if (response.statusCode != 403 &&
         response.statusCode != 429 &&
@@ -577,10 +529,9 @@ class DesktopSyncService {
 
   Future<DesktopSyncResult> _stopManagedAccess(
     String reason,
-    String? owner,
     int generation,
   ) async {
-    await clearManagedConnections();
+    await suspendManagedAccess();
     final session = SessionManager.instance;
     if (generation != session.generation) {
       return const DesktopSyncResult(
@@ -588,12 +539,7 @@ class DesktopSyncService {
         message: 'Session changed',
       );
     }
-    // An account whose identity has not been established cannot purge another
-    // account's retained snapshot (e.g. switching to a blacklisted account).
-    if (owner != null) {
-      await XrayConfigWriter.pruneSyncedNodes({}, owner: owner);
-      await SyncStateStore.instance.clearNodes();
-    }
+    // Enforcement withdraws access, but local connection files remain intact.
     if (reason == 'quotaPaused') {
       await QuotaNotifications.instance.update(reason);
     }

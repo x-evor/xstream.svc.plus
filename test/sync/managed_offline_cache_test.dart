@@ -151,7 +151,10 @@ void main() {
     recovered = true;
     expect((await sync.syncNow(manual: true)).success, isTrue);
     expect(SyncStateStore.instance.summary.value.lastError, isNull);
-    expect(VpnConfig.nodes.single.managedNodeId, 'node-after-reconnect');
+    expect(
+      VpnConfig.nodes.map((node) => node.managedNodeId),
+      containsAll(['node-a', 'node-after-reconnect']),
+    );
     expect(session.sessionToken, 'test-session');
   });
 
@@ -226,14 +229,15 @@ void main() {
     expect(VpnConfig.nodes, isEmpty);
   });
 
-  test('explicit denial invalidates the cache across restart', () async {
+  test('generic forbidden response preserves cached access across restart',
+      () async {
     final saved = VpnConfig.allNodes.single;
     sync.client = MockClient((_) async => http.Response('', 403));
     expect((await sync.syncNow()).success, isFalse);
-    expect(policy.active, isFalse);
+    expect(policy.active, isTrue);
     await session.init();
-    expect(policy.active, isFalse);
-    expect(VpnConfig.nodes, isEmpty);
+    expect(policy.active, isTrue);
+    expect(VpnConfig.nodes.single.configPath, saved.configPath);
     expect(VpnConfig.allNodes.single.configPath, saved.configPath);
     expect(await File(saved.configPath).exists(), isTrue);
   });
@@ -251,7 +255,7 @@ void main() {
     },
   );
 
-  test('an authoritative empty list withdraws the offline snapshot', () async {
+  test('an empty list does not withdraw the last saved snapshot', () async {
     final saved = VpnConfig.allNodes.single;
     sync.client = MockClient(
       (request) async => request.url.path.endsWith('/network-access')
@@ -260,8 +264,8 @@ void main() {
     );
     expect((await sync.syncNow()).success, isFalse);
     await session.init();
-    expect(policy.active, isFalse);
-    expect(VpnConfig.nodes, isEmpty);
+    expect(policy.active, isTrue);
+    expect(VpnConfig.nodes.single.configPath, saved.configPath);
     expect(VpnConfig.allNodes.single.configPath, saved.configPath);
     expect(await File(saved.configPath).exists(), isTrue);
   });
@@ -294,7 +298,7 @@ void main() {
     final saved = VpnConfig.allNodes.single;
     final savedFile = File(saved.configPath);
     final savedConfig = await savedFile.readAsString();
-    session.onSessionReset = sync.clearManagedConnections;
+    session.onSessionReset = sync.suspendManagedAccess;
     sync.client = MockClient(
       (_) async => http.Response('{"error":"invalid or expired token"}', 401),
     );
@@ -304,11 +308,11 @@ void main() {
     expect(prefs.getString('sync.lastError'), isNull);
     expect(session.isLoggedIn, isTrue);
     expect(session.sessionToken, 'test-session');
-    expect(VpnConfig.nodes, isEmpty);
+    expect(VpnConfig.nodes.single.configPath, saved.configPath);
     expect(VpnConfig.allNodes.single.configPath, saved.configPath);
     await session.init();
     await VpnConfig.load();
-    expect(VpnConfig.nodes, isEmpty);
+    expect(VpnConfig.nodes.single.configPath, saved.configPath);
     expect(VpnConfig.allNodes.single.configPath, saved.configPath);
     expect(await savedFile.readAsString(), savedConfig);
   });
@@ -327,10 +331,11 @@ void main() {
       expect(session.sessionToken, 'test-session');
       expect((await SharedPreferences.getInstance()).getString('session.token'),
           'test-session');
-      expect(policy.active, isFalse);
+      expect(policy.active, isTrue);
       await session.init();
       expect(session.isLoggedIn, isTrue);
-      expect(policy.active, isFalse);
+      expect(policy.active, isTrue);
+      expect(VpnConfig.nodes.single.managedNodeId, 'node-a');
       expect(VpnConfig.allNodes.single.managedNodeId, 'node-a');
     });
   }
@@ -441,6 +446,49 @@ void main() {
     expect(session.sessionToken, 'new-session');
   });
 
+  test('successful re-login retries sync after an older request finishes',
+      () async {
+    final firstRequestStarted = Completer<void>();
+    final firstAccessResponse = Completer<http.Response>();
+    final retryFinished = Completer<void>();
+    var accessRequests = 0;
+
+    sync.client = MockClient((request) async {
+      if (request.url.path.endsWith('/network-access')) {
+        accessRequests++;
+        if (accessRequests == 1) {
+          firstRequestStarted.complete();
+          return firstAccessResponse.future;
+        }
+        return http.Response(jsonEncode(access), 200);
+      }
+      if (request.url.path.endsWith('/nodes')) {
+        retryFinished.complete();
+        return http.Response(jsonEncode(nodes), 200);
+      }
+      return http.Response('', 404);
+    });
+
+    final pendingSync = sync.syncNow();
+    await firstRequestStarted.future;
+
+    // A successful login rotates the session generation while preserving
+    // the logged-in state. The old response must not be treated as current;
+    // its completion should schedule a sync with the new session.
+    session.generation++;
+    firstAccessResponse.complete(http.Response(jsonEncode(access), 200));
+
+    await pendingSync;
+    await retryFinished.future.timeout(const Duration(seconds: 2));
+    final retryDeadline = DateTime.now().add(const Duration(seconds: 2));
+    while (sync.syncing.value && DateTime.now().isBefore(retryDeadline)) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    expect(sync.syncing.value, isFalse);
+    expect(accessRequests, 2);
+    expect(VpnConfig.nodes.single.managedNodeId, 'node-a');
+  });
+
   test('an unclassified policy denial preserves managed files', () async {
     final saved = VpnConfig.allNodes.single;
     sync.client = MockClient(
@@ -448,7 +496,7 @@ void main() {
           http.Response(jsonEncode({...access, 'allowed': false}), 200),
     );
     expect((await sync.syncNow()).success, isFalse);
-    expect(policy.active, isFalse);
+    expect(policy.active, isTrue);
     expect(VpnConfig.allNodes.single.configPath, saved.configPath);
     expect(await File(saved.configPath).exists(), isTrue);
   });
@@ -460,7 +508,7 @@ void main() {
   ]) {
     for (final endpoint in ['access', 'nodes']) {
       test(
-        '$endpoint explicit $code purges only managed configuration',
+        '$endpoint explicit $code suspends access but retains local configuration',
         () async {
           final saved = VpnConfig.allNodes.single;
           final customFile = File('${support.path}/independent.json');
@@ -484,8 +532,8 @@ void main() {
             return http.Response('', 404);
           });
           expect((await sync.syncNow()).success, isFalse);
-          expect(VpnConfig.allNodes.where((n) => n.isManaged), isEmpty);
-          expect(await File(saved.configPath).exists(), isFalse);
+          expect(VpnConfig.allNodes.where((n) => n.isManaged), hasLength(1));
+          expect(await File(saved.configPath).exists(), isTrue);
           expect(await customFile.readAsString(), '{"custom":true}');
           expect(policy.active, isFalse);
         },
@@ -533,7 +581,7 @@ void main() {
       );
       await sync.syncNow();
       await session.init();
-      expect(policy.active, isFalse);
+      expect(policy.active, isTrue);
       expect(await File(saved.configPath).exists(), isTrue);
       expect(VpnConfig.allNodes.single.managedNodeId, 'node-a');
     },
@@ -543,7 +591,7 @@ void main() {
     'suspension retains ownership for a later explicit enforcement',
     () async {
       final saved = VpnConfig.allNodes.single;
-      session.onSessionReset = sync.clearManagedConnections;
+      session.onSessionReset = sync.suspendManagedAccess;
       await session.logout();
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('session.token', 'new-session');
@@ -554,8 +602,8 @@ void main() {
         (_) async => http.Response('{"error":"email_blacklisted"}', 403),
       );
       await sync.syncNow();
-      expect(await File(saved.configPath).exists(), isFalse);
-      expect(VpnConfig.allNodes, isEmpty);
+      expect(await File(saved.configPath).exists(), isTrue);
+      expect(VpnConfig.allNodes.where((node) => node.isManaged), hasLength(1));
     },
   );
 
@@ -581,7 +629,7 @@ void main() {
   );
 
   test(
-    'explicit policy denial in a successful response purges its owner only',
+    'explicit policy denial suspends access but preserves local configuration',
     () async {
       final saved = VpnConfig.allNodes.single;
       sync.client = MockClient(
@@ -596,7 +644,7 @@ void main() {
       );
       await sync.syncNow();
       expect(policy.active, isFalse);
-      expect(await File(saved.configPath).exists(), isFalse);
+      expect(await File(saved.configPath).exists(), isTrue);
     },
   );
 
@@ -610,7 +658,7 @@ void main() {
       );
       await sync.syncNow();
       expect(policy.active, isFalse);
-      expect(await File(saved.configPath).exists(), isFalse);
+      expect(await File(saved.configPath).exists(), isTrue);
     },
   );
 
@@ -717,7 +765,8 @@ void main() {
               switched ? 'node-b' : 'node-a',
             );
             if (switched) {
-              expect(await File(saved.configPath).exists(), isFalse);
+              expect(await File(saved.configPath).exists(), isTrue);
+              expect(VpnConfig.allNodes, hasLength(2));
             }
           }
         } finally {
@@ -741,6 +790,35 @@ void main() {
       expect(VpnConfig.nodes, isEmpty);
     },
   );
+
+  test('successful partial sync keeps older local nodes for same account',
+      () async {
+    sync.client = MockClient((request) async {
+      if (request.url.path.endsWith('/network-access')) {
+        return http.Response(jsonEncode(access), 200);
+      }
+      if (request.url.path.endsWith('/nodes')) {
+        return http.Response(
+          jsonEncode([
+            {
+              ...nodes.single,
+              'id': 'node-b',
+              'name': 'Second connection',
+              'vless_uri': nodes.single['vless_uri']!
+                  .replaceFirst('edge.example', 'second.example'),
+            },
+          ]),
+          200,
+        );
+      }
+      return http.Response('', 404);
+    });
+
+    expect((await sync.syncNow()).success, isTrue);
+    expect(VpnConfig.allNodes.where((node) => node.isManaged), hasLength(2));
+    expect(VpnConfig.nodes.map((node) => node.managedNodeId),
+        containsAll(['node-a', 'node-b']));
+  });
 
   test(
     'offline access survives more than 24 hours when team authorization remains valid',
@@ -805,7 +883,7 @@ void main() {
       expect(policy.active, isTrue);
       expect(VpnConfig.nodes.single.managedNodeId, 'node-a');
 
-      session.onSessionReset = sync.clearManagedConnections;
+      session.onSessionReset = sync.suspendManagedAccess;
       sync.client = MockClient(
         (_) async => http.Response('{"error":"invalid or expired token"}', 401),
       );
