@@ -115,14 +115,15 @@ void main() {
 
       unavailable = true;
       expect((await sync.syncNow()).success, isFalse);
-      expect(VpnConfig.nodes, [custom]);
+      expect(VpnConfig.nodes, hasLength(2));
+      expect(VpnConfig.nodes.first, same(custom));
+      expect(VpnConfig.nodes.any((node) => node.isManaged), isTrue);
       expect(await customFile.readAsString(), '{"custom":true}');
-      expect(NetworkAccessPolicy.instance.authorizedNodeIds, isEmpty);
-      // A blocked account cannot retain managed nodes, but it cannot erase
-      // a separately imported connection either.
+      expect(NetworkAccessPolicy.instance.authorizedNodeIds, isNotEmpty);
+      // Empty or generic forbidden responses preserve the last known snapshot.
       nodeStatus = 403;
       expect((await sync.syncNow()).success, isFalse);
-      expect(VpnConfig.nodes, [custom]);
+      expect(VpnConfig.nodes, hasLength(2));
     });
   }
   test(
@@ -178,7 +179,7 @@ void main() {
     rejected = true;
     await sync.syncNow();
     expect(store.notice, 'quotaPaused');
-    expect(VpnConfig.allNodes.where((n) => n.isManaged), isEmpty);
+    expect(VpnConfig.allNodes.where((n) => n.isManaged), hasLength(1));
     remaining = 100;
     rejected = false;
     expect((await sync.syncNow()).success, isTrue);

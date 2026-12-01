@@ -25,18 +25,13 @@
   Recovery stays on the connector page without a login form. Login/MFA and
   native tunnel stop requests have bounded timeouts.
 - Background synchronization authentication failures no longer sign users out.
-  Saved credentials and profiles persist until explicit logout or connector
-  change; unauthorized managed access remains suspended until reauthorized.
-- Managed connections retain their last successful local snapshot through
-  transient sync failures and same-account restarts. Offline authorization is
-  retained during account service outages; logout, explicit denial, scope changes,
-  and authoritative empty lists still withdraw access.
-- Separate managed access suspension from file deletion. Login expiry, logout,
-  ordinary authorization failures and empty responses retain saved profiles
-  while disabling their use. Successful login automatically refreshes them;
-  a complete new-account snapshot replaces the previous account's profiles.
-  Only explicit server quota-stop, traffic-stop or blacklist codes purge the
-  affected account's managed profiles, never independently imported profiles.
+  Credentials are retained until explicit logout or connector change; local
+  managed profiles survive logout and account-service failures.
+- Managed-profile sync is additive and atomic: session expiry, authorization
+  errors, empty/partial responses, account changes, and successful snapshots do
+  not delete saved profiles. Re-login automatically retries synchronization.
+  Only explicit server quota-stop, traffic-stop, or blacklist responses suspend
+  managed access; the server controls tunnel disconnection.
 
 - Manually imported connections now use independent files and unique display names,
   preventing same-prefix imports or managed sync from overwriting user profiles.

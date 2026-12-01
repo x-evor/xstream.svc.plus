@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Server authority for managed connections. A cached dedicated mode never
-/// becomes personal merely because login or policy refresh fails.
+/// Cached metadata scopes managed profiles to an account. Only explicit server
+/// enforcement suspends them; client session expiry never deletes the cache.
 class NetworkAccessPolicy {
   NetworkAccessPolicy._();
   static final instance = NetworkAccessPolicy._();
@@ -17,7 +17,6 @@ class NetworkAccessPolicy {
   String owner = '';
   String teamId = '';
   String teamName = '';
-  DateTime? validUntil;
   Set<String> authorizedNodeIds = {};
 
   Future<void> init() async {
@@ -27,7 +26,6 @@ class NetworkAccessPolicy {
     owner = '';
     teamId = '';
     teamName = '';
-    validUntil = null;
   }
 
   void invalidate({required bool signedIn}) {
@@ -37,7 +35,7 @@ class NetworkAccessPolicy {
     authorizedNodeIds = {};
   }
 
-  /// Restore only a complete, unexpired snapshot for this authenticated login.
+  /// Restore a complete snapshot only for the same authenticated login.
   Future<void> restoreCachedAccess(String sessionScope) async {
     if (!authenticated) return;
     final prefs = await SharedPreferences.getInstance();
@@ -48,9 +46,6 @@ class NetworkAccessPolicy {
       final savedAt =
           DateTime.fromMillisecondsSinceEpoch(cache['savedAt'] as int);
       final age = DateTime.now().difference(savedAt);
-      final expiry = cache['validUntil'] == null
-          ? null
-          : DateTime.parse(cache['validUntil'] as String);
       final ids = (cache['nodeIds'] as List).cast<String>().toSet();
       if (cache['sessionScope'] != sessionScope ||
           age.isNegative ||
@@ -65,7 +60,6 @@ class NetworkAccessPolicy {
       owner = cache['owner'] as String;
       teamId = cache['teamId'] as String;
       teamName = cache['teamName'] as String;
-      validUntil = expiry;
       authorizedNodeIds = ids;
       allowed = true;
       pending = false;
@@ -92,7 +86,6 @@ class NetworkAccessPolicy {
           'owner': owner,
           'teamId': teamId,
           'teamName': teamName,
-          'validUntil': validUntil?.toIso8601String(),
           'nodeIds': authorizedNodeIds.toList(),
         }));
     // Keep the ownership binding after suspension, without keeping permission.
@@ -132,9 +125,6 @@ class NetworkAccessPolicy {
     final nextDedicated = access['mode'] == 'dedicated';
     final nextTeam = access['teamId'] as String? ?? '';
     final team = access['team'];
-    final nextExpiry = team is Map
-        ? DateTime.tryParse(team['validUntil'] as String? ?? '')
-        : null;
     final scopeChanged = owner != accountOwner ||
         dedicated != nextDedicated ||
         teamId != nextTeam ||
@@ -144,7 +134,6 @@ class NetworkAccessPolicy {
     owner = accountOwner;
     teamId = access['teamId'] as String? ?? '';
     teamName = team is Map ? team['name'] as String? ?? '' : '';
-    validUntil = nextExpiry;
     allowed = access['allowed'] == true;
     pending = !sameScope; // publish a new scope only after its snapshot applies
     if (!sameScope) authorizedNodeIds = {};
@@ -153,13 +142,7 @@ class NetworkAccessPolicy {
     await prefs.setBool('network.dedicated', dedicated);
   }
 
-  DateTime? get expiresAt => null;
-
-  bool get active =>
-      authenticated &&
-      !pending &&
-      allowed &&
-      (expiresAt == null || DateTime.now().isBefore(expiresAt!));
+  bool get active => authenticated && !pending && allowed;
 
   bool canUse({
     required String serviceName,
