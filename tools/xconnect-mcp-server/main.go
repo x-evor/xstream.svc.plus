@@ -1091,14 +1091,14 @@ func probeURLWithCurl(ctx context.Context, cwd, targetURL, proxyURL string, time
 	mode := "system"
 	if proxyURL != "" {
 		mode = "proxy"
-		args = append([]string{
+		args = []string{
 			"-I",
 			"-sS",
 			"-L",
 			"--proxy", proxyURL,
 			"--max-time", fmt.Sprintf("%d", timeoutSeconds),
 			targetURL,
-		})
+		}
 	}
 
 	cmd := runCommand(ctx, cwd, "curl", args...)
