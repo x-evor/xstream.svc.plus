@@ -47,7 +47,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  FLUTTER_VERSION: 3.41.4
+  FLUTTER_VERSION: 3.50.1
   GO_VERSION: "1.26.4"
   XCONNECT_APPLE_TEAM_ID: N3G9T67W78
   XCONNECT_APP_GROUP_ID: group.plus.svc.xconnect
@@ -210,7 +210,7 @@ jobs:
         uses: actions/setup-java@3a4f6e1af504cf6a31855fa899c6aa5355ba6c12 # v4.7.0
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
 
       - name: Load Vault secrets (Android)
         id: vault_android

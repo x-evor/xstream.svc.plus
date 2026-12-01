@@ -1,11 +1,13 @@
 name: xconnect
 description: A cross-platform VPN client for secure network connections and configuration management.
-version: 1.1.1+8
+version: 1.1.1+14
 
 environment:
   sdk: ">=3.6.0 <4.0.0"
 
 dependencies:
+  material_ui: 1.12.0
+  cupertino_ui: 1.1.7
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.2
