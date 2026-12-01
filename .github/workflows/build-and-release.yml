@@ -28,6 +28,16 @@ on:
   schedule:
     - cron: "0 19 * * 0"
   workflow_dispatch:
+    inputs:
+      release_ref:
+        description: "构建的分支、标签或提交 SHA"
+        required: false
+        default: main
+        type: string
+      release_tag:
+        description: "可选的发布标签；留空则按现有规则生成"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -64,6 +74,7 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ inputs.release_ref || github.ref }}
           submodules: recursive
           fetch-depth: 0
 
@@ -96,6 +107,9 @@ jobs:
         id: meta
         shell: bash
         run: bash ./scripts/ci/compute_release_metadata.sh
+        env:
+          RELEASE_TAG_OVERRIDE: ${{ inputs.release_tag }}
+          BUILD_REF_OVERRIDE: ${{ inputs.release_ref }}
 
   build:
     if: ${{ github.event_name != 'schedule' }}
@@ -109,6 +123,7 @@ jobs:
             artifact_name: build-linux-x64
             artifact_paths: |
               build/linux/x64/release/bundle/xconnect-linux.zip
+              build/linux/x64/release/bundle/xconnect-linux-x64.tar.gz
               build/linux/x64/release/AppImage/xconnect-linux.AppImage
               build/linux/x64/release/packages/*.deb
               build/linux/x64/release/packages/*.rpm
@@ -117,12 +132,19 @@ jobs:
             runs_on: windows-2022
             artifact_name: build-windows-x64
             artifact_paths: |
+              build/windows/x64/portable/*.exe
               build/windows/x64/runner/Release/xconnect-windows.zip
               build/windows/x64/runner/Release/*.msi
           - platform: macos
             arch: arm64
             runs_on: macos-26
             artifact_name: build-macos-arm64
+            artifact_paths: |
+              build/macos/*.dmg
+          - platform: macos
+            arch: x64
+            runs_on: macos-26
+            artifact_name: build-macos-x64
             artifact_paths: |
               build/macos/*.dmg
           - platform: ios
@@ -159,6 +181,7 @@ jobs:
       - name: Checkout source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
+          ref: ${{ inputs.release_ref || github.ref }}
           submodules: recursive
           fetch-depth: 0
 
@@ -353,6 +376,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: write
     needs:
       - prepare-release
       - release
@@ -364,6 +388,7 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
 
       - name: Refresh README download links
+        continue-on-error: true
         shell: bash
         run: bash ./scripts/ci/update_readme_from_release.sh
         env:
