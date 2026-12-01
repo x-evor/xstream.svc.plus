@@ -1,5 +1,6 @@
 # Unreleased
 
+- Retry transient Go module download failures while packaging the macOS runtime MCP server.
 - Validate all managed node configurations before updating the local cache.
   The connector explains that saved configurations are retained on session expiry.
 - Keep authorized managed connections available during prolonged account service outages, until the server explicitly stops access.

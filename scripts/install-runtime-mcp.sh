@@ -59,10 +59,31 @@ BIN_PATH="$RUNTIME_DIR/xconnect-mcp-server"
 LAUNCHER_PATH="$RUNTIME_DIR/start-xconnect-mcp-server.sh"
 README_PATH="$RUNTIME_DIR/README.txt"
 
-(
-  cd "$SERVER_SRC"
-  CGO_ENABLED=0 GOOS=darwin GOARCH="$TARGET_ARCH" go build -trimpath -ldflags='-s -w' -o "$BIN_PATH" .
-)
+build_attempt=1
+build_attempt_limit=3
+retry_delay=2
+while :; do
+  if build_output="$(
+    cd "$SERVER_SRC" &&
+      CGO_ENABLED=0 GOOS=darwin GOARCH="$TARGET_ARCH" go build \
+        -trimpath -ldflags='-s -w' -o "$BIN_PATH" . 2>&1
+  )"; then
+    [ -z "$build_output" ] || printf '%s\n' "$build_output"
+    break
+  else
+    build_status=$?
+    [ -z "$build_output" ] || printf '%s\n' "$build_output" >&2
+    if [ "$build_attempt" -ge "$build_attempt_limit" ] ||
+      ! printf '%s\n' "$build_output" | grep -Eiq \
+        'TLS handshake timeout|i/o timeout|connection reset by peer|unexpected EOF|context deadline exceeded|HTTP (429|5[0-9][0-9])'; then
+      exit "$build_status"
+    fi
+    echo "Transient Go module download failure; retrying runtime MCP build ($((build_attempt + 1))/$build_attempt_limit) in ${retry_delay}s..." >&2
+    sleep "$retry_delay"
+    retry_delay=$((retry_delay * 2))
+    build_attempt=$((build_attempt + 1))
+  fi
+done
 
 cat > "$LAUNCHER_PATH" <<'LAUNCHER'
 #!/usr/bin/env bash
