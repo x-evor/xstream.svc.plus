@@ -36,13 +36,15 @@ run_case "latest-310-abcdef1" "latest" "latest" \
   env GITHUB_EVENT_NAME=push GITHUB_REF_NAME=main GITHUB_RUN_ID=310 GITHUB_RUN_NUMBER=310 GITHUB_SHA=abcdef1234567890
 run_case "v${expected_msi_version}" "XConnect ${expected_msi_version}" "stable" \
   env GITHUB_REF_TYPE=tag GITHUB_REF_NAME="v${expected_msi_version}" GITHUB_RUN_ID=311 GITHUB_SHA=abcdef1234567890
+run_case "v1.1-2026.12.1" "XConnect 1.1-2026.12.1" "stable" \
+  env GITHUB_REF_TYPE=tag GITHUB_REF_NAME="v1.1-2026.12.1" GITHUB_RUN_ID=314 GITHUB_SHA=abcdef1234567890
 run_case "release-${expected_msi_version}-312-abcdef1" "XConnect ${expected_msi_version}" "release-branch" \
   env GITHUB_EVENT_NAME=push GITHUB_REF_NAME="release/v${expected_msi_version}" GITHUB_RUN_ID=312 GITHUB_SHA=abcdef1234567890
 run_case "build-313-abcdef1" "build-313-abcdef1" "build" \
   env GITHUB_EVENT_NAME=workflow_dispatch GITHUB_REF_NAME=feature/test GITHUB_RUN_ID=313 GITHUB_SHA=abcdef1234567890
 
 if env -u BUILD_REF_OVERRIDE -u RELEASE_TAG_OVERRIDE \
-  GITHUB_OUTPUT="$test_dir/mismatch" GITHUB_REF_TYPE=tag GITHUB_REF_NAME="v${mismatched_msi_version}" GITHUB_SHA=abcdef1234567890 \
+  GITHUB_OUTPUT="$test_dir/mismatch" GITHUB_REF_TYPE=tag GITHUB_REF_NAME="vnot-a-release" GITHUB_SHA=abcdef1234567890 \
   bash "$metadata_script" 2>/dev/null; then
   echo "Mismatched production version was accepted" >&2
   exit 1

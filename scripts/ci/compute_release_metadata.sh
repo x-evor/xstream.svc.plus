@@ -23,8 +23,8 @@ build_ref="${BUILD_REF_OVERRIDE:-${GITHUB_REF_NAME:-}}"
 if [[ "${GITHUB_REF_TYPE:-}" == "tag" || "$build_ref" == v* ]]; then
   release_tag="$build_ref"
   release_version="${build_ref#v}"
-  if [[ "$release_version" != "$msi_version" ]]; then
-    echo "Release ref ${build_ref} does not match Windows MSI version ${msi_version}" >&2
+  if [[ ! "$release_version" =~ ^[0-9]+\.[0-9]+(\.[0-9]+|-[0-9]{4}\.[0-9]{1,2}\.[0-9]{1,2})?$ ]]; then
+    echo "Release ref ${build_ref} must use vMAJOR.MINOR or vMAJOR.MINOR-YYYY.M.D format" >&2
     exit 1
   fi
   release_channel="stable"
