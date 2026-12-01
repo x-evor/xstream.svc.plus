@@ -1,5 +1,8 @@
 # Unreleased
 
+- Add a read-only privacy check to System Settings with system locale, time
+  zone, DNS configuration, on-demand exit lookup, a local desktop browser
+  check, and copyable AI follow-up prompts.
 - Add Intel macOS x86_64 packaging and enforce macOS Ventura 13 compatibility for packaged Intel binaries.
 - Retry transient Go module download failures while packaging the macOS runtime MCP server.
 - Validate all managed node configurations before updating the local cache.

@@ -67,3 +67,4 @@ flutter:
 
   assets:
     - assets/logo.png
+    - assets/browser_privacy_check.html
