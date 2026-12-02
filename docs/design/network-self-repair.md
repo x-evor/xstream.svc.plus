@@ -164,13 +164,11 @@
 
 ### 4.1 决定
 
-2026-09-19 已决定：**macOS 上架 Mac App Store**，所以 `Release.entitlements` 必须开启 `com.apple.security.app-sandbox`。
-
-目前仓库里关于沙盒只有 `docs/publish-stores.md` 中的一句话，没有迁移方案。这个决定不只影响修复功能，App 中其他几项功能也会受影响，见 §4.4。
+macOS 正式版统一通过 Mac App Store 分发，主 App 和 Packet Tunnel App Extension 均启用 App Sandbox。商店签名和构建产物见 [macOS 分发规划](./macos-distribution-channels.md)。沙盒对现有功能的影响见 §4.4。
 
 ### 4.2 三种执行模式：按能力分，不按操作系统分
 
-每个修复项在运行时声明自己的执行模式，由 `DesktopPlatformCapabilities` 决定。这个类目前按操作系统区分，需要**增加一个「分发渠道」维度**：
+每个修复项在运行时声明自己的执行模式，由 `DesktopPlatformCapabilities` 决定：
 
 ```dart
 enum RepairExecution {
@@ -180,15 +178,11 @@ enum RepairExecution {
 }
 ```
 
-| 平台 / 渠道 | 可用的模式 |
+| 平台 | 可用的模式 |
 |---|---|
 | macOS · Mac App Store（沙盒） | `appScoped` + `guided`，**不允许** `inAppPrivileged` |
 | Windows / Linux | 三种都可用 |
 | iOS / Android | `appScoped` + `guided` |
-
-- **渠道由构建时指定**：通过 `--dart-define=XCONNECT_DISTRIBUTION=mas|direct` 传入。
-- 运行时再用环境变量 `APP_SANDBOX_CONTAINER_ID` 复核：如果声明是 `direct`，但实际运行在沙盒里，就降级为 `guided`，并记录一条日志。
-- 这样即使以后保留一个 Developer ID 直装版本，也不需要分叉代码。
 
 **`guided` 模式的交互**（按优先级依次尝试，第一种可行就用它）：
 
@@ -279,7 +273,7 @@ lib/services/repair/
 |---|---|---|
 | R0 | spike S1–S3：开启沙盒构建，实测结果写回 §4.4 和 §4.6（只写文档，不合并代码） | — |
 | R1 | 新增修复标签和入口：`SettingsTabId.repair`，`SettingsTabRequest.anchor`，诊断页「如何处理？」跳转到对应修复项 | anchor 能定位到对应修复项；目标标签被过滤掉时返回 null |
-| R1b | 执行模式：`RepairExecution`、分发渠道 `--dart-define`、运行时沙盒复核、`guided_steps`（命令模板与转义） | MAS 渠道下永远不会得到 `inAppPrivileged`；声明 `direct` 但检测到沙盒时降级为 `guided`；服务名中带空格和引号时转义正确 |
+| R1b | 执行模式 `RepairExecution` 和 `guided_steps`（命令模板与转义） | macOS 只使用 `appScoped` 和 `guided`；服务名中带空格和引号时转义正确 |
 | R2 | 只读的冲突扫描（macOS 先做） | 用本机 fixture 测试：两个 VPN 中有一个已连接时输出 C1/C4；解析器由 utun4 接管时输出 C2；Wi‑Fi 手动 DNS 时输出 D2 |
 | R3 | 清理 DNS 缓存（三个桌面平台 + 移动端清理 App 缓存） | 按平台断言命令序列；提权失败时给出正确提示；执行完调用验证 |
 | R4 | 修复 DNS（手动 DNS 恢复为 DHCP，带快照和撤销） | 快照、修改、验证失败时回滚到原值；**不修改没有手动 DNS 的网络服务** |
@@ -292,10 +286,6 @@ lib/services/repair/
 
 ## 7. 待确认
 
-1. ~~macOS 最终是否上 Mac App Store？~~ **已决定（2026-09-19）：macOS 同时提供 Mac App Store 版和强化直装版。**
-   - MAS 版按 §4 执行：只有 `appScoped` 和 `guided` 两种模式。
-   - 直装版通过特权助手使用 `inAppPrivileged` 模式。
-   - 两个版本的差异见 [`macos-distribution-channels.md`](./macos-distribution-channels.md)。
-2. 本机 OneXray 与 XConnect 并存，是长期常态还是迁移过渡期？（`onexray-xconnect-migration-matrix.md`）如果长期并存，C1/C4 的提示文案需要单独设计。
-3. UU 残留的确认：需要用户执行一次 `sudo launchctl print system/com.netease.uumac.helper`，并查看 06:30–07:30 的 `sudo log show`（§0.2 第 3 条）。
-4. T4（签名问题）：本机没有签名身份，所以本地构建的包在这台 Mac 上**永远无法**保存 VPN 配置。这是开发环境问题，与自修复功能无关，但需要单独排期解决。
+1. 本机 OneXray 与 XConnect 并存，是长期常态还是迁移过渡期？（`onexray-xconnect-migration-matrix.md`）如果长期并存，C1/C4 的提示文案需要单独设计。
+2. UU 残留的确认：需要用户执行一次 `sudo launchctl print system/com.netease.uumac.helper`，并查看 06:30–07:30 的 `sudo log show`（§0.2 第 3 条）。
+3. T4（签名问题）：本机没有签名身份，所以本地构建的包在这台 Mac 上**永远无法**保存 VPN 配置。这是开发环境问题，与自修复功能无关，但需要单独排期解决。
