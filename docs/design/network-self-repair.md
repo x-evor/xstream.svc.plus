@@ -164,7 +164,7 @@
 
 ### 4.1 决定
 
-macOS 正式版统一通过 Mac App Store 分发，主 App 和 Packet Tunnel App Extension 均启用 App Sandbox。商店签名和构建产物见 [macOS 分发规划](./macos-distribution-channels.md)。沙盒对现有功能的影响见 §4.4。
+Mac App Store 版的主 App 和 Packet Tunnel App Extension 均启用 App Sandbox。GitHub Release 直装版规划使用 Packet Tunnel System Extension。两条分发路径的签名和构建产物见 [macOS 分发规划](./macos-distribution-channels.md)。沙盒对现有功能的影响见 §4.4。
 
 ### 4.2 三种执行模式：按能力分，不按操作系统分
 
@@ -180,7 +180,7 @@ enum RepairExecution {
 
 | 平台 | 可用的模式 |
 |---|---|
-| macOS · Mac App Store（沙盒） | `appScoped` + `guided`，**不允许** `inAppPrivileged` |
+| macOS | `appScoped` + `guided`，**不允许** `inAppPrivileged` |
 | Windows / Linux | 三种都可用 |
 | iOS / Android | `appScoped` + `guided` |
 

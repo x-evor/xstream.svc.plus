@@ -74,7 +74,7 @@
 
 - 用 ad-hoc 签名的沙盒版以 `plus.svc.xconnect` 身份启动时，进程卡在 `_libsecinit_appsandbox` 的 XPC 调用上，App 自己的代码一行都没有执行。
 - 原因是这个容器此前由另一个签名创建过。换成全新的 Bundle ID 后问题消失。
-- 不同签名的构建共用同一 Bundle ID 时，系统可能拦截容器访问或弹出授权提示。当前公开分发方式见 [macOS 分发规划](../design/macos-distribution-channels.md)。
+- 不同签名的构建共用同一 Bundle ID 时，系统可能拦截容器访问或弹出授权提示。当前分发规划见 [macOS 分发规划](../design/macos-distribution-channels.md)。
 - 开发过程中也要为沙盒调试构建使用单独的 Bundle ID。
 
 ### 3.4 本机只读取证：App 容器受保护
