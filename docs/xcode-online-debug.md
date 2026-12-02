@@ -61,6 +61,7 @@ make xcode-mcp-doctor
 说明：
 
 - iOS Scheme 保持 Flutter 官方默认（不写死 custom LLDB init），由 Flutter 工具链在调试构建时处理 LLDB 注入
+- `Runner` 与 `PacketTunnel` Scheme 会在 Xcode 编译前检查 CocoaPods 锁文件；`Pods/Manifest.lock` 缺失或不同步时，按已提交的 `Podfile.lock` 执行 `pod install --deployment`，不会自动升级 Pods
 - 如切换 Flutter / Xcode 版本后出现调试问题，重新执行 `./scripts/xcode-debug-bootstrap.sh`
 
 ## 4. 常见问题
@@ -77,10 +78,10 @@ make xcode-mcp-doctor
 
 ### 4.2 Pods 不一致
 
-在对应平台目录执行：
+macOS 在对应平台目录执行 `pod install`。iOS 的 Runner / PacketTunnel Scheme 会自动按锁文件恢复 Pods；也可手动执行：
 
 ```bash
-pod install
+/bin/bash scripts/ios_pods_bootstrap.sh
 ```
 
 ### 4.3 Flutter 调试符号不生效
