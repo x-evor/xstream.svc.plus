@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 IOS_DIR="$ROOT_DIR/ios"
 PODFILE_LOCK="$IOS_DIR/Podfile.lock"

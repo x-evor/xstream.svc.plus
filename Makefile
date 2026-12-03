@@ -40,7 +40,7 @@ MINOR := $(shell echo "$(VERSION)" | cut -d. -f2)
 PATCH := $(shell echo "$(VERSION)" | cut -d. -f3 | cut -d+ -f1)
 
 BRANCH := $(shell git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
-BUILD_ID := $(shell git rev-parse --short HEAD 2>/dev/null || echo "0000000")
+BUILD_ID := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo "0000000")
 BUILD_DATE := $(shell date '+%Y-%m-%d')
 
 MAKE_SCRIPT_DIR := scripts/make
@@ -106,7 +106,8 @@ sync-macos-config: check-flutter check-macos
 	@echo ">>> Syncing version $(VERSION) to macOS config"
 	$(FLUTTER) pub get
 	@cd macos && \
-		$(FLUTTER) build macos --config-only
+		$(FLUTTER) build macos --config-only $(DART_DEFINES)
+	$(FLUTTER) build ios --config-only --no-codesign $(DART_DEFINES)
 
 clean-macos: check-flutter check-macos
 	@echo ">>> Cleaning Flutter caches..."
@@ -114,7 +115,7 @@ clean-macos: check-flutter check-macos
 	@echo ">>> Fetching dependencies..."
 	$(FLUTTER) pub get
 	@echo ">>> Regenerating macOS config..."
-	$(FLUTTER) build macos --config-only
+	$(FLUTTER) build macos --config-only $(DART_DEFINES)
 	@echo ">>> Installing CocoaPods..."
 	cd macos && LANG=en_US.UTF-8 pod install
 	@echo ">>> Done. Please open macos/Runner.xcworkspace in Xcode to build."
@@ -217,7 +218,7 @@ test:
 	$(FLUTTER) test
 
 run:
-	$(FLUTTER) run
+	$(FLUTTER) run $(DART_DEFINES)
 
 dns-check:
 	@./scripts/dns-check.sh

@@ -5,9 +5,14 @@ import '../utils/global_config.dart';
 import '../widgets/app_breadcrumb.dart';
 
 class AboutScreen extends StatelessWidget {
-  const AboutScreen({super.key, this.breadcrumbItems});
+  const AboutScreen({
+    super.key,
+    this.breadcrumbItems,
+    this.buildVersionOverride,
+  });
 
   final List<String>? breadcrumbItems;
+  final String? buildVersionOverride;
 
   static const _githubUrl =
       'https://github.com/ai-workspace-xstream/xconnect-app';
@@ -46,7 +51,7 @@ class AboutScreen extends StatelessWidget {
                         style: Theme.of(context).textTheme.titleSmall,
                       ),
                     Text(
-                      buildVersion,
+                      buildVersionOverride ?? buildVersion,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             color: Theme.of(context).disabledColor,
                           ),
@@ -89,10 +94,9 @@ class AboutScreen extends StatelessWidget {
             const SizedBox(height: 16),
             const Text(
               'XConnect is licensed under the Apache License 2.0.\n\n'
-              'Core uses libXray and Xray-core.\n'
+              'Core uses libXray.\n'
               'Thanks to the XTLS open-source project.\n'
-              'libXray (MIT): https://github.com/XTLS/libXray\n'
-              'Xray-core (MPL 2.0): https://github.com/XTLS/Xray-core',
+              'libXray (MIT): https://github.com/XTLS/libXray',
             ),
           ],
         ),
