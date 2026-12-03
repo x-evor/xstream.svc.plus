@@ -161,6 +161,32 @@ void main() {
     expect(VpnConfig.nodes.single.name, 'custom-connection');
   });
 
+  testWidgets('manual entry is a single VLESS link paste field',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      localizationsDelegates: [AppLocalizations.delegate],
+      home: SubscriptionScreen(),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(TextField), findsOneWidget);
+    expect(find.byKey(const Key('vless-link-input')), findsOneWidget);
+    expect(find.text('Only VLESS links beginning with vless:// are supported.'),
+        findsOneWidget);
+  });
+
+  testWidgets('manual entry rejects non-VLESS links', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      localizationsDelegates: [AppLocalizations.delegate],
+      home: SubscriptionScreen(initialVlessUri: 'vmess://unsupported'),
+    ));
+    await tester.pumpAndSettle();
+    await submitImport(tester);
+
+    expect(find.text('Invalid connection link'), findsOneWidget);
+    expect(VpnConfig.allNodes, isEmpty);
+  });
+
   testWidgets('failed save stays retryable and does not publish a node',
       (tester) async {
     // A directory at the destination causes an actual filesystem write error.
