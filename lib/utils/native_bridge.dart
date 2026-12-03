@@ -1737,7 +1737,12 @@ class NativeBridge {
         'reasserting',
         'disconnecting',
       };
-      const terminalStates = <String>{'disconnected', 'invalid'};
+      // A fresh install or a deleted VPN profile has no tunnel to stop.
+      const terminalStates = <String>{
+        'disconnected',
+        'invalid',
+        'not_configured',
+      };
       final deadline = DateTime.now().add(const Duration(seconds: 35));
       var stopRequested = false;
 
