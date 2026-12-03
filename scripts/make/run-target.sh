@@ -253,7 +253,7 @@ run_macos_build() {
   mkdir -p build/macos
   rm -f "build/macos/${resolved_dmg_name}" "build/macos"/rw.*."${resolved_dmg_name}" || true
   create-dmg \
-    --filesystem APFS \
+    --filesystem HFS+ \
     --no-internet-enable \
     --skip-jenkins \
     --hdiutil-quiet \
