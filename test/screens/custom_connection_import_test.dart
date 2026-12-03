@@ -165,12 +165,14 @@ void main() {
       (tester) async {
     await tester.pumpWidget(const MaterialApp(
       localizationsDelegates: [AppLocalizations.delegate],
-      home: SubscriptionScreen(),
+      home: SubscriptionScreen(simplifiedPasteOnly: true),
     ));
     await tester.pumpAndSettle();
 
     expect(find.byType(TextField), findsOneWidget);
     expect(find.byKey(const Key('vless-link-input')), findsOneWidget);
+    expect(find.text('Paste Link'), findsNWidgets(2));
+    expect(find.text('Import Link'), findsOneWidget);
     expect(find.text('Only VLESS links beginning with vless:// are supported.'),
         findsOneWidget);
   });
@@ -178,13 +180,75 @@ void main() {
   testWidgets('manual entry rejects non-VLESS links', (tester) async {
     await tester.pumpWidget(const MaterialApp(
       localizationsDelegates: [AppLocalizations.delegate],
-      home: SubscriptionScreen(initialVlessUri: 'vmess://unsupported'),
+      home: SubscriptionScreen(
+        initialVlessUri: 'vmess://unsupported',
+        simplifiedPasteOnly: true,
+      ),
     ));
     await tester.pumpAndSettle();
     await submitImport(tester);
 
     expect(find.text('Invalid connection link'), findsOneWidget);
     expect(VpnConfig.allNodes, isEmpty);
+  });
+
+  testWidgets('simplified entry saves valid VLESS links', (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: const [AppLocalizations.delegate],
+      home: Builder(builder: (context) {
+        return Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const SubscriptionScreen(
+                initialVlessUri: link,
+                simplifiedPasteOnly: true,
+              ),
+            )),
+            child: const Text('Import'),
+          ),
+        );
+      }),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Import'));
+    await tester.pumpAndSettle();
+    final revision = GlobalState.nodeListRevision.value;
+    await submitImport(tester);
+    expect(find.byType(SubscriptionScreen), findsNothing);
+    expect(find.text('Connection saved'), findsOneWidget);
+    expect(GlobalState.nodeListRevision.value, revision + 1);
+    expect(GlobalState.lastImportedNodeName.value, 'custom-connection');
+  });
+
+  testWidgets('desktop manual entry preserves multi-field connection form',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      localizationsDelegates: [AppLocalizations.delegate],
+      home: SubscriptionScreen(simplifiedPasteOnly: false),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add Connection'), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(5));
+    expect(find.text('Connection Link (Optional)'), findsOneWidget);
+    expect(find.text('Connection Name (e.g., Work)'), findsOneWidget);
+    expect(find.text('Endpoint'), findsOneWidget);
+    expect(find.text('Port'), findsOneWidget);
+    expect(find.text('UUID'), findsOneWidget);
+    expect(find.text('Only VLESS links beginning with vless:// are supported.'),
+        findsNothing);
+  });
+
+  testWidgets('default SubscriptionScreen uses multi-field form on desktop',
+      (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      localizationsDelegates: [AppLocalizations.delegate],
+      home: SubscriptionScreen(),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Add Connection'), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(5));
   });
 
   testWidgets('failed save stays retryable and does not publish a node',

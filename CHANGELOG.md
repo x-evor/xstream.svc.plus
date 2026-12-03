@@ -1,6 +1,7 @@
 # Unreleased
 
-- Simplify manual connection entry to one paste field that accepts VLESS links.
+- Update About screen core attribution to keep `libXray` and remove `Xray-core`, and inject the 7-character git short commit ID across macOS and iOS CLI and Xcode builds.
+- Simplify iOS/iPadOS manual connection entry to one paste field that accepts VLESS links while keeping macOS desktop connection entry unchanged.
 - Add a read-only privacy check to System Settings with system locale, time
   zone, DNS configuration, on-demand exit lookup, a local desktop browser
   check, and copyable AI follow-up prompts.

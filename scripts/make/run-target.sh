@@ -14,7 +14,7 @@ flutter_bin="${FLUTTER:-flutter}"
 uname_s="${UNAME_S:-$(uname -s)}"
 uname_m="${UNAME_M:-$(uname -m)}"
 branch="${BRANCH:-$(git rev-parse --abbrev-ref HEAD)}"
-build_id="${BUILD_ID:-$(git rev-parse --short HEAD)}"
+build_id="${BUILD_ID:-$(git rev-parse --short=7 HEAD)}"
 build_date="${BUILD_DATE:-$(date '+%Y-%m-%d')}"
 macos_app_bundle="${MACOS_APP_BUNDLE:-build/macos/Build/Products/Release/xconnect.app}"
 macos_build_lock_dir="${MACOS_BUILD_LOCK_DIR:-build/.macos-build.lock}"
@@ -168,7 +168,7 @@ run_macos_build() {
 
   # Sync Generated.xcconfig so Xcode Archive picks up the correct version from pubspec.yaml.
   echo "Syncing Flutter build config (pubspec.yaml → Generated.xcconfig)..."
-  env "${codesign_env[@]}" "$flutter_bin" build macos --config-only
+  env "${codesign_env[@]}" "$flutter_bin" build macos --config-only "${common_dart_defines[@]}"
 
   # Flutter's macOS wrapper can build plugin frameworks for the host architecture
   # while the Xcode project still requests both arm64 and x86_64. Xcode 27 then
@@ -508,8 +508,8 @@ case "$TARGET" in
     # Sync Generated.xcconfig from pubspec.yaml without building.
     # Run this before doing a manual Xcode Archive to ensure the version is correct.
     echo "Syncing Flutter build config (pubspec.yaml → Generated.xcconfig)..."
-    "$flutter_bin" build macos --config-only
-    "$flutter_bin" build ios --config-only --no-codesign
+    "$flutter_bin" build macos --config-only "${common_dart_defines[@]}"
+    "$flutter_bin" build ios --config-only --no-codesign "${common_dart_defines[@]}"
     echo "✅ Config synced. Xcode Archive will now use the correct version."
     ;;
   mcp)
