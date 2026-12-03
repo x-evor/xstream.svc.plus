@@ -23,12 +23,15 @@ if [[ -z "$flutter_root" ]]; then
   exit 1
 fi
 
-if ! command -v pod >/dev/null 2>&1; then
-  echo "error: CocoaPods is not installed. Install CocoaPods, then build again." >&2
-  exit 1
-fi
-
 if [[ ! -f "$MANIFEST_LOCK" ]] || ! cmp -s "$PODFILE_LOCK" "$MANIFEST_LOCK"; then
+  if ! command -v pod >/dev/null 2>&1 && command -v ruby >/dev/null 2>&1; then
+    gem_bin="$(ruby -rrubygems -e 'print File.join(Gem.user_dir, "bin")')"
+    export PATH="$gem_bin:$PATH"
+  fi
+  if ! command -v pod >/dev/null 2>&1; then
+    echo "error: CocoaPods was not found in PATH or the Ruby user gem directory. Install CocoaPods, then build again." >&2
+    exit 1
+  fi
   echo ">>> Synchronizing iOS Pods from the committed Podfile.lock..."
   (
     cd "$IOS_DIR"
