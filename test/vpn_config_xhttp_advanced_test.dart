@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xconnect/services/vpn_config_service.dart';
 import 'package:xconnect/utils/global_config.dart';
 
@@ -17,19 +18,17 @@ Map<String, dynamic> _proxyStreamSettingsFromConfig(String jsonText) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('xhttp advanced config', () {
-    test('defaults to auto and includes h3/h2/http1.1', () async {
-      XhttpAdvancedConfig.setMode(XhttpAdvancedConfig.modeAuto);
-      XhttpAdvancedConfig.setAlpn(<String>[
-        XhttpAdvancedConfig.alpnH3,
-        XhttpAdvancedConfig.alpnH2,
-        XhttpAdvancedConfig.alpnHttp11,
-      ]);
-      XhttpAdvancedConfig.setXmuxMaxConcurrency('4-8');
+    test('defaults to stream-up and includes h3/h2/http1.1', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{});
+      await XhttpAdvancedConfig.init();
+      expect(XhttpAdvancedConfig.modeCustomized, isFalse);
 
       final jsonText = await VpnConfig.tryGenerateXrayJsonFromVlessUri(
         'vless://11111111-1111-1111-1111-111111111111@example.com:443'
-        '?type=xhttp&security=tls&mode=stream-up&alpn=h2#example',
+        '?type=xhttp&security=tls&mode=auto&alpn=h2#example',
       );
       expect(jsonText, isNotNull);
 
@@ -42,7 +41,7 @@ void main() {
       );
       final alpn = List<String>.from(tlsSettings['alpn'] as List<dynamic>);
 
-      expect(xhttpSettings['mode'], XhttpAdvancedConfig.modeAuto);
+      expect(xhttpSettings['mode'], 'stream-up');
       expect(alpn, <String>['h3', 'h2', 'http/1.1']);
       expect(
         (xhttpSettings['extra'] as Map)['xmux']['maxConcurrency'],

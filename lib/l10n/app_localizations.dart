@@ -409,7 +409,7 @@ class AppLocalizations {
       'advancedConfig': 'Advanced',
       'xhttpAdvancedTitle': 'XHTTP Transport',
       'xhttpAdvancedHint':
-          'Applies to xhttp nodes. Default mode is auto, ALPN is h3 + h2 + http/1.1, and XMUX maxConcurrency is 4-8.',
+          'Applies to XHTTP nodes. Default mode is stream-up, ALPN is h3 + h2 + http/1.1, and XMUX maxConcurrency is 4-8.',
       'xhttpModeLabel': 'Mode',
       'xhttpModeStreamUp': 'stream-up',
       'xhttpModeAuto': 'auto',
@@ -897,7 +897,7 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
       'advancedConfig': '高级配置',
       'xhttpAdvancedTitle': 'XHTTP 传输参数',
       'xhttpAdvancedHint':
-          '仅对 xhttp 节点生效。默认 mode=auto、ALPN=h3 + h2 + http/1.1、XMUX maxConcurrency=4-8。',
+          '仅对 XHTTP 节点生效。默认 mode=stream-up、ALPN=h3 + h2 + http/1.1、XMUX maxConcurrency=4-8。',
       'xhttpModeLabel': 'Mode',
       'xhttpModeStreamUp': 'stream-up',
       'xhttpModeAuto': 'auto',

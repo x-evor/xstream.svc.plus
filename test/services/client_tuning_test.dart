@@ -279,7 +279,7 @@ void main() {
       'revision': 'r1',
       'defaults': <String, dynamic>{
         'xhttp': <String, dynamic>{
-          'mode': 'stream-up',
+          'mode': 'auto',
           'xmuxMaxConcurrency': '2-8',
           'xmuxHMaxRequestTimes': '50-60',
           'xmuxHMaxReusableSecs': '120',
@@ -312,7 +312,7 @@ void main() {
       await VpnConfig.applyXhttpAdvancedSettingsToFile(profileFile.path);
       var settings = _xhttpSettings(saved());
       var extra = settings['extra'] as Map;
-      expect(settings['mode'], 'stream-up');
+      expect(settings['mode'], 'auto');
       expect(extra['scMaxEachPostBytes'], '500000');
       expect(extra['scMinPostsIntervalMs'], '10');
       expect((extra['xmux'] as Map)['hMaxRequestTimes'], '50-60');
@@ -326,7 +326,7 @@ void main() {
       settings = _xhttpSettings(saved());
       extra = settings['extra'] as Map;
       final xmux = extra['xmux'] as Map;
-      expect(settings['mode'], XhttpAdvancedConfig.modeAuto);
+      expect(settings['mode'], XhttpAdvancedConfig.defaultMode);
       expect(extra['scMaxEachPostBytes'], 300000);
       expect(extra.containsKey('scMinPostsIntervalMs'), isFalse);
       expect(xmux['hMaxRequestTimes'], '100-200');
@@ -384,7 +384,7 @@ void main() {
       'revision': 'r1',
       'defaults': <String, dynamic>{
         'xhttp': <String, dynamic>{
-          'mode': 'stream-up',
+          'mode': 'auto',
           'xmuxMaxConcurrency': '1-2',
         },
       },
@@ -393,11 +393,11 @@ void main() {
     test('saving the default value keeps precedence after a restart', () async {
       ClientTuning.profileForTesting =
           ClientTuningProfile.fromJson(nonDefaults);
-      expect(VpnConfig.effectiveXhttpMode(), 'stream-up');
+      expect(VpnConfig.effectiveXhttpMode(), 'auto');
       expect(VpnConfig.effectiveXmuxMaxConcurrency(), '1-2');
 
       // Both equal the local values, so no listener fires.
-      XhttpAdvancedConfig.setMode(XhttpAdvancedConfig.modeAuto);
+      XhttpAdvancedConfig.setMode(XhttpAdvancedConfig.defaultMode);
       XhttpAdvancedConfig.setXmuxMaxConcurrency(
           XhttpAdvancedConfig.defaultXmuxMaxConcurrency);
 
@@ -411,7 +411,7 @@ void main() {
       final config = _xhttpProfile();
       VpnConfig.applyXhttpAdvancedSettings(config);
       final settings = _xhttpSettings(config);
-      expect(settings['mode'], XhttpAdvancedConfig.modeAuto);
+      expect(settings['mode'], XhttpAdvancedConfig.defaultMode);
       expect(((settings['extra'] as Map)['xmux'] as Map)['maxConcurrency'],
           XhttpAdvancedConfig.defaultXmuxMaxConcurrency);
     });
@@ -423,7 +423,7 @@ void main() {
       await XhttpAdvancedConfig.init();
       expect(XhttpAdvancedConfig.modeCustomized, isFalse);
       expect(XhttpAdvancedConfig.xmuxMaxConcurrencyCustomized, isFalse);
-      expect(VpnConfig.effectiveXhttpMode(), 'stream-up');
+      expect(VpnConfig.effectiveXhttpMode(), 'auto');
       expect(VpnConfig.effectiveXmuxMaxConcurrency(), '1-2');
     });
   });

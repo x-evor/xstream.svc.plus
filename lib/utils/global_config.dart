@@ -599,6 +599,7 @@ class XhttpAdvancedConfig {
 
   static const String modeStreamUp = 'stream-up';
   static const String modeAuto = 'auto';
+  static const String defaultMode = modeStreamUp;
   static const List<String> allowedModes = <String>[modeStreamUp, modeAuto];
 
   static const String alpnH3 = 'h3';
@@ -610,7 +611,7 @@ class XhttpAdvancedConfig {
   static const String defaultXmuxHMaxRequestTimes = '600-900';
   static const String defaultXmuxHMaxReusableSecs = '1800-3000';
 
-  static final ValueNotifier<String> mode = ValueNotifier<String>(modeAuto);
+  static final ValueNotifier<String> mode = ValueNotifier<String>(defaultMode);
   static final ValueNotifier<List<String>> alpn = ValueNotifier<List<String>>(
     List<String>.from(defaultAlpn),
   );
@@ -690,7 +691,7 @@ class XhttpAdvancedConfig {
     if (allowedModes.contains(value)) {
       return value;
     }
-    return modeAuto;
+    return defaultMode;
   }
 
   static List<String> _normalizeAlpn(List<String>? raw) {
