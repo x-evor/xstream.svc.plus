@@ -28,6 +28,24 @@ void main() {
     });
   });
 
+  test('pending Android consent is distinct from confirmed disconnect', () {
+    final status = PacketTunnelStatus.fromMap({
+      'status': 'disconnected',
+      'lastError': 'vpn_permission_required',
+      'permissionPending': true,
+    });
+
+    expect(status.status, 'connecting');
+    expect(status.isStopped, isFalse);
+    expect(
+      NativeBridge.packetTunnelOccupiesVpnSlot(
+        status: status.status,
+        lastError: status.lastError,
+      ),
+      isFalse,
+    );
+  });
+
   group('NativeBridge.packetTunnelOccupiesVpnSlot', () {
     test('a connected tunnel owns the slot', () {
       expect(
@@ -56,10 +74,16 @@ void main() {
       );
     });
 
+    test('a tunnel releasing its resources still owns the slot', () {
+      expect(
+        NativeBridge.packetTunnelOccupiesVpnSlot(status: 'disconnecting'),
+        isTrue,
+      );
+    });
+
     test('no idle or failed state ever blocks proxy mode', () {
       for (final status in [
         'disconnected',
-        'disconnecting',
         'invalid',
         'not_configured',
         'unsupported',

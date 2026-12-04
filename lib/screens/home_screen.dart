@@ -79,9 +79,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   String _highlightNode = '';
   bool _showNodeOptions = false;
   bool _isSwitchingNode = false;
-  bool _iosStopRequested = false;
-  bool _iosStatusReadInFlight = false;
-  int _iosStatusReadId = 0;
+  bool _stopRequested = false;
+  bool _statusReadInFlight = false;
+  int _statusReadId = 0;
   bool _latencyProbeInFlight = false;
   List<VpnNode> vpnNodes = [];
   final Map<String, int> _latencyByNode = {};
@@ -174,6 +174,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _onConnectionModeChanged() {
+    _invalidateStatusRead();
     _updateMonitoringState();
     if (_shouldPollPacketTunnelStatus) {
       unawaited(_refreshPacketTunnelStatus());
@@ -183,11 +184,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _appLifecycleState = state;
-    if (Platform.isIOS) {
-      // Discard any result from before the app changed lifecycle state.
-      _iosStatusReadId++;
-      _iosStatusReadInFlight = false;
-    }
+    _invalidateStatusRead();
     _updateMonitoringState();
   }
 
@@ -219,7 +216,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       DesktopPlatformCapabilities.current;
 
   bool get _requiresPacketTunnelStatus =>
-      Platform.isAndroid ||
+      (Platform.isAndroid && NativeBridge.isTunMode) ||
       Platform.isIOS ||
       (Platform.isMacOS && NativeBridge.isTunMode) ||
       (_desktopCapabilities.supportsUnifiedTunnelStatus &&
@@ -234,7 +231,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   bool get _shouldPollPacketTunnelStatus =>
       _appLifecycleState == AppLifecycleState.resumed &&
-      (Platform.isIOS || _activeNode.isNotEmpty) &&
       _requiresPacketTunnelStatus;
 
   bool get _shouldPollMetrics =>
@@ -306,39 +302,40 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     });
   }
 
+  void _invalidateStatusRead() {
+    _statusReadId++;
+    _statusReadInFlight = false;
+  }
+
   void _startStatusPolling() {
-    if (Platform.isIOS && _statusTimer != null) return;
-    _statusTimer?.cancel();
+    if (_statusTimer != null) return;
     unawaited(_refreshPacketTunnelStatus());
     _statusTimer = Timer.periodic(const Duration(seconds: 2), (_) {
       unawaited(_refreshPacketTunnelStatus());
     });
   }
 
-  Future<void> _refreshPacketTunnelStatus({bool force = false}) async {
+  Future<PacketTunnelStatus?> _refreshPacketTunnelStatus({
+    bool force = false,
+  }) async {
     if (!_shouldPollPacketTunnelStatus) {
-      return;
+      return null;
     }
-    final isIOS = Platform.isIOS;
-    if (isIOS && _iosStatusReadInFlight && !force) return;
-    final readId = isIOS ? ++_iosStatusReadId : 0;
-    if (isIOS) _iosStatusReadInFlight = true;
+    if (_statusReadInFlight && !force) return null;
+    final readId = ++_statusReadId;
+    _statusReadInFlight = true;
     final status = await NativeBridge.getPacketTunnelStatus();
-    if (!mounted) return;
-    if (isIOS) {
-      if (readId != _iosStatusReadId) return;
-      _iosStatusReadInFlight = false;
-      // A failed query must not replace the last confirmed iOS VPN state.
-      if (status.status == 'unsupported' || status.status == 'unknown') return;
+    if (!mounted || readId != _statusReadId) return null;
+    _statusReadInFlight = false;
+    if (status.status == 'unsupported' || status.status == 'unknown') {
+      return null;
     }
     final changed = status.status != _packetTunnelStatus.status ||
         status.lastError != _packetTunnelStatus.lastError ||
         status.startedAt != _packetTunnelStatus.startedAt ||
         status.utunInterfaces.join(',') !=
             _packetTunnelStatus.utunInterfaces.join(',');
-    if (!changed) {
-      return;
-    }
+    if (!changed) return status;
     setState(() {
       _packetTunnelStatus = status;
       if (_packetTunnelExplicitlyUnavailable) {
@@ -349,14 +346,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         }
       }
     });
-    if (isIOS &&
-        !_isSwitchingNode &&
-        _iosSystemStopped &&
+    if (!_isSwitchingNode &&
+        _packetTunnelStatus.isStopped &&
         GlobalState.activeNodeName.value.isNotEmpty) {
       GlobalState.activeNodeName.value = '';
     }
     _syncConnectedMeta();
     _updateMonitoringState();
+    return status;
   }
 
   void _syncConnectedMeta() {
@@ -577,11 +574,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Future<void> _toggleFromFloatingButton() async {
     if (_isSwitchingNode) return;
-    if (Platform.isIOS && _iosSystemTunnelActive) {
-      await _stopIosTunnel();
+    final node = _resolveActionNode();
+    if (_requiresPacketTunnelStatus &&
+        _packetTunnelStatus.isActive &&
+        (Platform.isIOS ||
+            _activeNode.isEmpty ||
+            node == null ||
+            node.name == _activeNode)) {
+      await _stopSystemTunnel();
       return;
     }
-    final node = _resolveActionNode();
     if (node == null) {
       _showMessage(context.l10n.get('noNodes'));
       return;
@@ -589,29 +591,32 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await _toggleNode(node);
   }
 
-  Future<void> _stopIosTunnel() async {
+  Future<void> _stopSystemTunnel() async {
     setState(() {
       _isSwitchingNode = true;
-      _iosStopRequested = true;
+      _stopRequested = true;
     });
     try {
       final result = await NativeBridge.stopNodeForTunnel();
       if (!mounted) return;
-      await _refreshPacketTunnelStatus(force: true);
+      final status = await _refreshPacketTunnelStatus(force: true);
       if (!mounted) return;
-      if (_iosSystemStopped) {
+      if (result == NativeBridge.tunnelStopConfirmed &&
+          status?.isStopped == true) {
         GlobalState.activeNodeName.value = '';
         _showMessage(context.l10n.get('tunStatusDisconnected'));
       } else {
-        addAppLog('[tunnel] iOS VPN stop not confirmed: $result',
-            level: LogLevel.warning);
-        _showMessage(context.l10n.get('iosVpnStopUnconfirmed'));
+        addAppLog(
+          '[tunnel] VPN stop not confirmed: $result',
+          level: LogLevel.warning,
+        );
+        _showMessage(context.l10n.get('vpnStopUnconfirmed'));
       }
     } finally {
       if (mounted) {
         setState(() {
           _isSwitchingNode = false;
-          _iosStopRequested = false;
+          _stopRequested = false;
         });
       }
     }
@@ -624,34 +629,37 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     setState(() => _isSwitchingNode = true);
     final useTunMode = NativeBridge.isTunMode;
     try {
-      // ── Stop active node ──────────────────────────────────────────
-      if (!Platform.isIOS &&
-          shouldStopInsteadOfStart(
-            activeNode: _activeNode,
-            tappedNode: nodeName,
-            hasLiveTunnel: _hasActiveConnection,
-            tunnelPending: _tunnelPending,
-          )) {
-        // Prevent leaks if connection mode was changed during an active session by stopping both
-        await NativeBridge.stopNodeForTunnel();
-        final msg = await NativeBridge.stopNodeService(nodeName);
+      final stopOnly = shouldStopInsteadOfStart(
+        activeNode: _activeNode,
+        tappedNode: nodeName,
+        hasLiveTunnel: _hasActiveConnection,
+        tunnelPending: _tunnelPending,
+      );
+      final previousNode = _activeNode;
+      if (stopOnly || (previousNode.isNotEmpty && previousNode != nodeName)) {
+        setState(() => _stopRequested = true);
+        final result = useTunMode
+            ? await NativeBridge.stopNodeForTunnel()
+            : await NativeBridge.stopNodeService(previousNode);
         if (!mounted) return;
-        setState(() {
-          _activeNode = '';
-          _selectedNode = nodeName;
-        });
-        GlobalState.activeNodeName.value = '';
-        _syncConnectedMeta();
-        _showMessage(useTunMode ? 'Tunnel disconnected' : msg);
-        return;
-      }
-
-      // ── Stop previous node if switching ───────────────────────────
-      if (_activeNode.isNotEmpty && !Platform.isIOS) {
-        await NativeBridge.stopNodeForTunnel();
-        await NativeBridge.stopNodeService(_activeNode);
+        final status =
+            useTunMode ? await _refreshPacketTunnelStatus(force: true) : null;
         if (!mounted) return;
+        if (!NativeBridge.isStopAccepted(result) ||
+            (useTunMode && status?.isStopped != true)) {
+          addAppLog(
+            '[tunnel] Disconnect could not be confirmed: $result',
+            level: LogLevel.warning,
+          );
+          _showMessage(context.l10n.get('vpnStopUnconfirmed'));
+          return;
+        }
+        setState(() => _stopRequested = false);
         GlobalState.activeNodeName.value = '';
+        if (stopOnly) {
+          _showMessage(context.l10n.get('tunStatusDisconnected'));
+          return;
+        }
       }
 
       // ── Check if already running (proxy mode only) ────────────────
@@ -735,7 +743,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
     } finally {
       if (mounted) {
-        setState(() => _isSwitchingNode = false);
+        setState(() {
+          _isSwitchingNode = false;
+          _stopRequested = false;
+        });
       } else {
         _isSwitchingNode = false;
       }
@@ -915,27 +926,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  bool get _iosSystemStopped => switch (_packetTunnelStatus.status) {
-        'disconnected' || 'invalid' || 'not_configured' => true,
-        _ => false,
-      };
+  bool get _systemDisconnecting =>
+      _stopRequested ||
+      (_requiresPacketTunnelStatus &&
+          _packetTunnelStatus.status == 'disconnecting');
 
-  bool get _iosSystemTunnelActive => switch (_packetTunnelStatus.status) {
-        'connected' || 'connecting' || 'reasserting' || 'disconnecting' => true,
-        _ => false,
-      };
-
-  bool get _iosDisconnecting =>
-      Platform.isIOS &&
-      (_iosStopRequested || _packetTunnelStatus.status == 'disconnecting');
-
-  bool get _hasActiveConnection => Platform.isIOS
+  bool get _hasActiveConnection => _requiresPacketTunnelStatus
       ? _packetTunnelStatus.status == 'connected'
-      : hasLiveTunnel(
-          activeNode: _activeNode,
-          requiresPacketTunnelStatus: _requiresPacketTunnelStatus,
-          packetTunnelStatus: _packetTunnelStatus.status,
-        );
+      : _activeNode.isNotEmpty;
 
   /// A node is selected and the tunnel has not (yet) come up behind it.
   ///
@@ -949,8 +947,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       !_packetTunnelExplicitlyUnavailable;
 
   String _connectionStateLabel(BuildContext context) {
-    if (Platform.isIOS) {
-      if (_iosDisconnecting) return context.l10n.get('tunStatusDisconnecting');
+    if (_systemDisconnecting) return context.l10n.get('tunStatusDisconnecting');
+    if (_requiresPacketTunnelStatus) {
       if (_isSwitchingNode && !_hasActiveConnection) {
         return context.l10n.get('tunStatusConnecting');
       }
@@ -981,12 +979,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Color _connectionStateColor() {
     final xc = context.xColors;
-    if (_iosDisconnecting) return xc.warning;
+    if (_systemDisconnecting) return xc.warning;
     if (_isSwitchingNode) {
       return xc.warning;
     }
     if (_hasActiveConnection) return xc.success;
-    return _tunnelPending || (Platform.isIOS && _iosSystemTunnelActive)
+    return _tunnelPending ||
+            (_requiresPacketTunnelStatus && _packetTunnelStatus.isActive)
         ? xc.warning
         : xc.mutedText;
   }
@@ -1186,7 +1185,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Widget _buildPrimaryStatusCard(BuildContext context) {
     final metrics = _visibleMetrics;
     final displayNode = _resolveActionNode();
-    final nodeName = Platform.isIOS && _iosSystemTunnelActive
+    final nodeName = _requiresPacketTunnelStatus && _packetTunnelStatus.isActive
         ? (_activeNode.isEmpty ? 'XConnect VPN' : _activeNode)
         : displayNode?.name ?? context.l10n.get('noNodes');
     final latency = _latencyVisual(
@@ -1511,9 +1510,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final xc = context.xColors;
-    final canToggle = !_isSwitchingNode && !_iosDisconnecting;
-    final showsStop =
-        Platform.isIOS ? _iosSystemTunnelActive : _hasActiveConnection;
+    final canToggle = !_isSwitchingNode;
+    final showsStop = _requiresPacketTunnelStatus
+        ? _packetTunnelStatus.isActive || _tunnelPending
+        : _hasActiveConnection;
     return LayoutBuilder(
       builder: (context, constraints) {
         return Stack(

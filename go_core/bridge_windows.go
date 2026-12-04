@@ -97,11 +97,16 @@ func windowsTunnelInterfaceState() (bool, bool, string) {
 	if err != nil {
 		return false, false, "secure tunnel interface is unavailable"
 	}
-	if iface.Flags&net.FlagUp == 0 {
-		return false, false, "secure tunnel interface is down"
+	up := iface.Flags&net.FlagUp != 0
+	route, err := windowsTunnelDefaultRoute(iface.Index)
+	if err != nil {
+		return up, false, "secure tunnel route query failed"
+	}
+	if !up {
+		return false, route, "secure tunnel interface is down"
 	}
 
-	if !windowsTunnelDefaultRoute(iface.Index) {
+	if !route {
 		return true, false, "secure tunnel default route is unavailable"
 	}
 	return true, true, ""
@@ -194,18 +199,14 @@ func StopNodeService(name *C.char) *C.char {
 
 	node := C.GoString(name)
 	if _, ok := procMap.Load(node); ok {
-		if desktopCoreRunning() {
-			if err := stopDesktopCore(); err != nil {
-				return C.CString("error:" + err.Error())
-			}
+		if err := stopDesktopCore(); err != nil {
+			return C.CString("error:" + err.Error())
 		}
 		procMap.Delete(node)
 		return C.CString("success")
 	}
-	if desktopCoreRunning() {
-		if err := stopDesktopCore(); err != nil {
-			return C.CString("error:" + err.Error())
-		}
+	if err := stopDesktopCore(); err != nil {
+		return C.CString("error:" + err.Error())
 	}
 	clearNodeRegistry()
 	return C.CString("success")
@@ -249,9 +250,6 @@ func StopXray() *C.char {
 	instMu.Lock()
 	defer instMu.Unlock()
 
-	if !desktopCoreRunning() {
-		return C.CString("error:not running")
-	}
 	if err := stopDesktopCore(); err != nil {
 		return C.CString("error:" + err.Error())
 	}
@@ -263,9 +261,7 @@ func StopXray() *C.char {
 func GetDesktopRuntimeSnapshot() *C.char {
 	interfaceUp, defaultRoute, lastError := windowsTunnelInterfaceState()
 	running := desktopCoreRunning()
-	if !running {
-		interfaceUp = false
-		defaultRoute = false
+	if !running && lastError != "secure tunnel route query failed" {
 		lastError = ""
 	}
 	snapshot := desktopRuntimeSnapshot{

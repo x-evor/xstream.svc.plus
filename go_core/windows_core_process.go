@@ -29,6 +29,7 @@ const (
 	windowsRouteFamilyIPv4    = windows.AF_INET
 	coreProcessRecordFileName = "core-process.json"
 	coreConfigFileName        = "xray.json"
+	coreStartupStatusFileName = "startup.json"
 	coreExecutableFileName    = "xconnect-core.exe"
 )
 
@@ -251,6 +252,33 @@ func processImagePath(handle windows.Handle) string {
 	return windows.UTF16ToString(buffer[:size])
 }
 
+func requestCoreStop(handle windows.Handle, pid uint32) (bool, error) {
+	if !processIsRunning(handle) {
+		return true, nil
+	}
+	dir, err := coreRunDirectory()
+	if err != nil {
+		return false, nil
+	}
+	requestPath := corestatus.StopRequestPath(filepath.Join(dir, coreStartupStatusFileName), pid)
+	if err := os.WriteFile(requestPath, nil, 0600); err != nil {
+		return false, nil
+	}
+	defer os.Remove(requestPath)
+	result, err := windows.WaitForSingleObject(handle, 3000)
+	if err != nil || result != waitObject0 {
+		return false, nil
+	}
+	var exitCode uint32
+	if err := windows.GetExitCodeProcess(handle, &exitCode); err != nil {
+		return true, err
+	}
+	if exitCode != 0 {
+		return true, fmt.Errorf("desktop core failed to stop cleanly (exit code %d)", exitCode)
+	}
+	return true, nil
+}
+
 func terminateCoreProcess(handle windows.Handle, pid uint32) error {
 	if handle == 0 || !processIsRunning(handle) {
 		return nil
@@ -349,8 +377,15 @@ func stopDesktopCoreLocked() error {
 	// Retain ownership on a failed stop so the same handle can be retried.
 	coreProcessHandle = handle
 	coreProcessPID = pid
-	if err := terminateCoreProcess(handle, pid); err != nil {
+	stopped, err := requestCoreStop(handle, pid)
+	if err != nil {
 		return err
+	}
+	if !stopped {
+		// Older helpers do not read stop requests.
+		if err := terminateCoreProcess(handle, pid); err != nil {
+			return err
+		}
 	}
 	_ = windows.CloseHandle(handle)
 	coreProcessHandle = 0
@@ -374,7 +409,7 @@ func startDesktopCoreWithVerb(configJSON []byte, verb string) error {
 	if err != nil {
 		return err
 	}
-	statusPath := filepath.Join(filepath.Dir(configPath), "startup.json")
+	statusPath := filepath.Join(filepath.Dir(configPath), coreStartupStatusFileName)
 	if err := os.Remove(statusPath); err != nil && !os.IsNotExist(err) {
 		return err
 	}
@@ -563,10 +598,13 @@ func desktopCoreCPUPercent() *float64 {
 	return &percent
 }
 
-func windowsTunnelDefaultRoute(interfaceIndex int) bool {
+func windowsTunnelDefaultRoute(interfaceIndex int) (bool, error) {
 	var table *windows.MibIpForwardTable2
-	if errcode := windows.GetIpForwardTable2(windowsRouteFamilyIPv4, &table); errcode != nil || table == nil {
-		return false
+	if err := windows.GetIpForwardTable2(windowsRouteFamilyIPv4, &table); err != nil {
+		return false, err
+	}
+	if table == nil {
+		return false, errors.New("route table unavailable")
 	}
 	defer windows.FreeMibTable(unsafe.Pointer(table))
 	for _, row := range table.Rows() {
@@ -577,8 +615,8 @@ func windowsTunnelDefaultRoute(interfaceIndex int) bool {
 		}
 		prefix := (*windows.RawSockaddrInet4)(unsafe.Pointer(&row.DestinationPrefix.Prefix))
 		if prefix.Addr == [4]byte{} {
-			return true
+			return true, nil
 		}
 	}
-	return false
+	return false, nil
 }

@@ -31,6 +31,24 @@ void main() {
       expect(snapshot.updatedAt, 1742097600000);
     });
 
+    test('requires a confirmed route teardown after the core exits', () {
+      const routeStillPresent = DesktopRuntimeSnapshot(
+        tunnelInterface: 'XConnect',
+        defaultRouteThroughTunnel: true,
+        updatedAt: 1,
+      );
+      const stopped = DesktopRuntimeSnapshot(updatedAt: 2);
+      const queryFailed = DesktopRuntimeSnapshot(
+        lastError: 'secure tunnel route query failed',
+        updatedAt: 3,
+      );
+
+      expect(routeStillPresent.packetTunnelStatus.status, 'disconnecting');
+      expect(routeStillPresent.packetTunnelStatus.isStopped, isFalse);
+      expect(stopped.packetTunnelStatus.isStopped, isTrue);
+      expect(queryFailed.packetTunnelStatus.isStopped, isFalse);
+    });
+
     test('returns fallback snapshot for invalid payload', () {
       final snapshot = DesktopRuntimeSnapshot.fromJsonString(
         'not-a-json-payload',
@@ -43,6 +61,7 @@ void main() {
       expect(snapshot.memoryBytes, isNull);
       expect(snapshot.cpuPercent, isNull);
       expect(snapshot.updatedAt, isNull);
+      expect(snapshot.packetTunnelStatus.isStopped, isFalse);
     });
   });
 }

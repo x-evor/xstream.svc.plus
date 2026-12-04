@@ -9,6 +9,8 @@ import android.content.pm.ServiceInfo
 import android.net.IpPrefix
 import android.net.VpnService
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.ParcelFileDescriptor
 import org.json.JSONArray
 import org.json.JSONObject
@@ -19,6 +21,11 @@ class XConnectPacketTunnelService : VpnService() {
     private var tunInterface: ParcelFileDescriptor? = null
     private var tunnelHandle: Long = 0L
 
+    override fun onCreate() {
+        super.onCreate()
+        activeInstance = this
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_REFRESH_NOTIFICATION) {
             if (tunnelHandle > 0L) {
@@ -28,7 +35,7 @@ class XConnectPacketTunnelService : VpnService() {
             }
             return START_NOT_STICKY
         }
-        if (intent?.action != ACTION_START) {
+        if (intent?.action != ACTION_START || !PacketTunnelController.canStartTunnel(this)) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -55,14 +62,32 @@ class XConnectPacketTunnelService : VpnService() {
     }
 
     override fun onRevoke() {
-        stopSelf()
+        Handler(Looper.getMainLooper()).post {
+            if (activeInstance === this) {
+                PacketTunnelController.stop(this)
+                stopSelf()
+            }
+        }
     }
 
     override fun onDestroy() {
-        stopTunnel()
+        val failure = stopTunnel()
         stopForeground(STOP_FOREGROUND_REMOVE)
-        PacketTunnelController.onServiceDestroyed(this)
+        if (activeInstance === this) {
+            activeInstance = null
+            PacketTunnelController.onServiceDestroyed(this, failure)
+        }
         super.onDestroy()
+    }
+
+    // Release the interface before requesting service destruction. Android's
+    // VPN controller may still be bound until the tunnel descriptor closes.
+    private fun disconnect(): String? {
+        val failure = stopTunnel()
+        if (failure != null) return failure
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+        return null
     }
 
     private fun vpnNotification(status: Int): Notification {
@@ -141,7 +166,12 @@ class XConnectPacketTunnelService : VpnService() {
                 stopSelf()
                 return
             }
-            stopTunnel()
+            val stopFailure = stopTunnel()
+            if (stopFailure != null) {
+                PacketTunnelController.markFailed(this, stopFailure)
+                stopSelf()
+                return
+            }
 
             // Resolve node endpoints while the old VPN is down. If the
             // Flutter-side preflight could not pin a domain, doing it here
@@ -229,25 +259,24 @@ class XConnectPacketTunnelService : VpnService() {
         }
     }
 
-    private fun stopTunnel() {
+    private fun stopTunnel(): String? {
+        var failure: String? = null
         if (tunnelHandle > 0L) {
-            try {
-                NativePacketTunnelBridge.stopTunnel(tunnelHandle)
-            } catch (_: Throwable) {
+            val stopped = runCatching { NativePacketTunnelBridge.stopTunnel(tunnelHandle) }
+                .getOrNull() == "success"
+            if (stopped) {
+                tunnelHandle = 0L
+            } else {
+                failure = "vpn_engine_stop_failed"
             }
-            try {
-                NativePacketTunnelBridge.freeTunnel(tunnelHandle)
-            } catch (_: Throwable) {
-            }
-            tunnelHandle = 0L
         }
 
-        try {
-            tunInterface?.close()
-        } catch (_: Throwable) {
-        } finally {
-            tunInterface = null
+        val descriptor = tunInterface
+        tunInterface = null
+        if (descriptor != null && runCatching { descriptor.close() }.isFailure) {
+            failure = failure ?: "vpn_interface_close_failed"
         }
+        return failure
     }
 
     private fun resolveConfigJson(profile: JSONObject): String? {
@@ -471,6 +500,14 @@ class XConnectPacketTunnelService : VpnService() {
     }
 
     companion object {
+        // Calls are serialized on the app main thread with service lifecycle callbacks.
+        private var activeInstance: XConnectPacketTunnelService? = null
+
+        internal fun disconnectActiveTunnel(): String? = activeInstance?.disconnect()
+
+        internal fun hasTunnelResources(): Boolean =
+            activeInstance?.let { it.tunInterface != null || it.tunnelHandle > 0L } ?: false
+
         private const val LOG_TAG = "XConnectPacketTunnel"
         private const val VPN_NOTIFICATION_CHANNEL = "xconnect_vpn"
         private const val VPN_NOTIFICATION_ID = 1001

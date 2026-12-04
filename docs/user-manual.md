@@ -188,3 +188,7 @@ User-Agent、屏幕尺寸、字体样本以及 Canvas、WebGL、音频、WebRTC 
 点击 **复制系统检查提示词** 可复制系统摘要。在浏览器页可预览并复制合并提示词。
 提示词省略实际出口 IP、DNS 地址、完整 User-Agent 和具体字体名称，仍包含时区、语言、
 估计位置等环境信息，分享前可先核对。卡片只做辅助检测并提供建议。
+
+## Disconnecting a system VPN
+
+Use Disconnect in XConnect. The app waits for the platform to confirm that it released the tunnel. If disconnect cannot be confirmed, XConnect keeps showing the latest connection state so you can retry.

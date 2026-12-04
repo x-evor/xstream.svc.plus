@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"time"
 
 	"go_core/internal/corestatus"
 
@@ -20,6 +21,16 @@ func main() {
 	if *configPath == "" {
 		fmt.Fprintln(os.Stderr, "missing -config")
 		os.Exit(2)
+	}
+
+	stopRequestPath := ""
+	if *statusPath != "" {
+		stopRequestPath = corestatus.StopRequestPath(*statusPath, uint32(os.Getpid()))
+		// Discard any request left behind by an older process with this PID.
+		if err := os.Remove(stopRequestPath); err != nil && !os.IsNotExist(err) {
+			_ = corestatus.Write(*statusPath, corestatus.Failure(err))
+			os.Exit(1)
+		}
 	}
 
 	if err := xray.RunXray(*configPath); err != nil {
@@ -39,8 +50,20 @@ func main() {
 		}
 	}
 
-	// The parent owns this process and stops it with the Windows process
-	// handle.  Keep the process alive until that happens; Xray itself runs its
-	// workers asynchronously after RunXray returns.
-	select {}
+	if stopRequestPath == "" {
+		select {}
+	}
+
+	// Graceful shutdown releases the Wintun session and adapter that Xray owns.
+	ticker := time.NewTicker(200 * time.Millisecond)
+	defer ticker.Stop()
+	for range ticker.C {
+		if err := os.Remove(stopRequestPath); err == nil {
+			if err := xray.StopXray(); err != nil {
+				fmt.Fprintln(os.Stderr, "core_stop_failed")
+				os.Exit(1)
+			}
+			return
+		}
+	}
 }
