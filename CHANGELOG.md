@@ -1,5 +1,7 @@
 # Unreleased
 
+- Switch between connecting and registering an XConnect account from one connector form. Keep the self-hosting guide above the form and validate workspace details before sign-in.
+
 - On iOS and iPadOS, wait for the system VPN to disconnect and show its actual connection state when returning to XConnect.
 - Run Android VPN connections as a system-exempted foreground service with a connection status notification and remove it when the tunnel stops.
 - Update About screen core attribution to keep `libXray` and remove `Xray-core`, and inject the 7-character git short commit ID across macOS and iOS CLI and Xcode builds.

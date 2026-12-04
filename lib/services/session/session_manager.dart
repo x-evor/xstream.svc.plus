@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
 import 'network_access_policy.dart';
 
 /// Session lifecycle states for account authentication.
@@ -42,8 +44,9 @@ class SessionManager {
   static const _prefsRefreshKey = 'session.refreshToken';
   static const _prefsUserKey = 'session.username';
 
-  final SessionStatusNotifier status =
-      SessionStatusNotifier(SessionStatus.unknown);
+  final SessionStatusNotifier status = SessionStatusNotifier(
+    SessionStatus.unknown,
+  );
   final ValueNotifier<String?> currentUser = ValueNotifier<String?>(null);
   final ValueNotifier<String?> lastError = ValueNotifier<String?>(null);
   final ValueNotifier<bool> loading = ValueNotifier<bool>(false);
@@ -66,19 +69,20 @@ class SessionManager {
   String? get mfaTicket => _mfaTicket;
 
   Future<void> init() async {
+    lastError.value = null;
     await NetworkAccessPolicy.instance.init();
     final prefs = await SharedPreferences.getInstance();
-    final storedBaseUrl = prefs.getString(_prefsBaseUrlKey);
-    if (storedBaseUrl != null && storedBaseUrl.isNotEmpty) {
-      baseUrl.value = storedBaseUrl;
-    }
+    baseUrl.value =
+        normalizeWorkspaceEndpoint(prefs.getString(_prefsBaseUrlKey) ?? '') ??
+            '';
 
     _cookie = prefs.getString(_prefsCookieKey);
     _sessionToken = prefs.getString(_prefsTokenKey);
     _refreshToken = prefs.getString(_prefsRefreshKey);
     currentUser.value = prefs.getString(_prefsUserKey);
 
-    if ((_sessionToken ?? '').isNotEmpty || (_cookie ?? '').isNotEmpty) {
+    if (baseUrl.value.isNotEmpty &&
+        ((_sessionToken ?? '').isNotEmpty || (_cookie ?? '').isNotEmpty)) {
       NetworkAccessPolicy.instance.invalidate(signedIn: true);
       await NetworkAccessPolicy.instance.restoreCachedAccess(
         '${baseUrl.value}|${currentUser.value}',
@@ -91,26 +95,57 @@ class SessionManager {
   }
 
   Future<void> setBaseUrl(String url) async {
-    final normalized = _normalizeBaseUrl(url);
-    if (baseUrl.value != normalized) await logout();
+    final normalized = normalizeWorkspaceEndpoint(url);
+    if (normalized == null) {
+      throw const FormatException('invalid_workspace_endpoint');
+    }
+    if (baseUrl.value == normalized) return;
+    await logout();
     baseUrl.value = normalized;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_prefsBaseUrlKey, normalized);
   }
 
-  String _normalizeBaseUrl(String url) {
-    var value = url.trim();
-    if (value.endsWith('/')) {
-      value = value.substring(0, value.length - 1);
+  /// Accept an HTTP(S) base URL or a bare host, optionally with a port or path.
+  /// A registration URL and a VLESS connection link serve different purposes.
+  static String? normalizeWorkspaceEndpoint(String url) {
+    final value = url.trim();
+    if (value.isEmpty || RegExp(r'[\s\\]').hasMatch(value)) return null;
+
+    final hasScheme = RegExp(
+      r'^[a-z][a-z0-9+.-]*://',
+      caseSensitive: false,
+    ).hasMatch(value);
+    final withoutScheme =
+        hasScheme ? value.substring(value.indexOf('://') + 3) : value;
+    if (withoutScheme.split('/').first.endsWith(':')) return null;
+
+    final uri = Uri.tryParse(hasScheme ? value : 'https://$value');
+    if (uri == null ||
+        (uri.scheme != 'https' && uri.scheme != 'http') ||
+        !uri.hasAuthority ||
+        uri.host.isEmpty ||
+        RegExp(r'[\s/#?@]').hasMatch(uri.host) ||
+        uri.authority.contains('@') ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        (uri.hasPort && (uri.port < 1 || uri.port > 65535))) {
+      return null;
     }
-    if (!value.startsWith('http://') && !value.startsWith('https://')) {
-      value = 'https://$value';
+    final endpoint = uri.toString().replaceFirst(RegExp(r'/+$'), '');
+    if (endpoint == 'https://xconnect.svc.plus/register' ||
+        endpoint ==
+            'https://github.com/ai-workspace-xstream/xconnect-edge-agent') {
+      return null;
     }
-    return value;
+    return endpoint;
   }
 
   Uri buildEndpoint(String path) {
-    final root = baseUrl.value;
+    final root = normalizeWorkspaceEndpoint(baseUrl.value);
+    if (root == null) {
+      throw const FormatException('invalid_workspace_endpoint');
+    }
     return Uri.parse('$root$path');
   }
 
@@ -185,6 +220,9 @@ class SessionManager {
     required String identifier,
     required String password,
   }) async {
+    if (normalizeWorkspaceEndpoint(baseUrl.value) == null) {
+      return _loginFailure('workspaceEndpointInvalid');
+    }
     loading.value = true;
     lastError.value = null;
     try {
@@ -202,27 +240,22 @@ class SessionManager {
           .timeout(const Duration(seconds: 20));
 
       if (response.statusCode >= 500) {
-        lastError.value = '服务器错误 (${response.statusCode})';
-        return LoginResult(success: false, message: lastError.value!);
+        return _loginFailure('connectorLoginServerUnavailable');
       }
       if (response.statusCode == 404) {
-        final body404 = _parseBody(response.body);
-        final code404 = body404['error'] as String? ?? '';
-        final msg404 = body404['message'] as String? ?? '';
-        if (code404 == 'user_not_found' || msg404.contains('not found')) {
-          lastError.value = msg404.isNotEmpty ? msg404 : '用户不存在';
-          return LoginResult(success: false, message: lastError.value!);
-        }
-        lastError.value = '登录接口未启用，请确认部署配置。';
-        return LoginResult(success: false, message: lastError.value!);
+        final payload = _parseBody(response.body);
+        return _loginFailure(
+          payload['error'] == 'user_not_found'
+              ? 'connectorLoginCredentialsRejected'
+              : 'connectorLoginEndpointUnavailable',
+        );
       }
 
       final payload = _parseBody(response.body);
       if (_isMfaRequired(payload)) {
         final ticket = _extractMfaTicket(payload);
         if (ticket == null || ticket.isEmpty) {
-          lastError.value = 'MFA 票据缺失';
-          return LoginResult(success: false, message: lastError.value!);
+          return _loginFailure('connectorMfaRestart');
         }
         _mfaTicket = ticket;
         currentUser.value = identifier;
@@ -230,14 +263,17 @@ class SessionManager {
         return const LoginResult(
           success: false,
           mfaRequired: true,
-          message: '请输入 MFA 验证码',
+          message: 'mfaRequiredHint',
         );
       }
 
       if (response.statusCode != 200) {
-        final message = payload['message'] as String? ?? '账号或密码错误';
-        lastError.value = message;
-        return LoginResult(success: false, message: message);
+        return _loginFailure(switch (response.statusCode) {
+          400 || 401 || 403 => 'connectorLoginCredentialsRejected',
+          408 => 'connectorLoginTimedOut',
+          429 => 'connectorLoginTryLater',
+          _ => 'connectorLoginFailed',
+        });
       }
 
       return await _completeLogin(
@@ -245,10 +281,10 @@ class SessionManager {
         responseHeaders: response.headers,
         fallbackUsername: identifier,
       );
-    } catch (e) {
-      final message = '登录失败: $e';
-      lastError.value = message;
-      return LoginResult(success: false, message: message);
+    } on TimeoutException {
+      return _loginFailure('connectorLoginTimedOut');
+    } catch (_) {
+      return _loginFailure('connectorLoginFailed');
     } finally {
       loading.value = false;
     }
@@ -258,12 +294,10 @@ class SessionManager {
     final ticket = (_mfaTicket ?? '').trim();
     final normalizedCode = code.trim();
     if (ticket.isEmpty) {
-      lastError.value = 'MFA 会话不存在，请重新登录';
-      return LoginResult(success: false, message: lastError.value!);
+      return _loginFailure('connectorMfaRestart');
     }
     if (normalizedCode.isEmpty) {
-      lastError.value = '请输入 MFA 验证码';
-      return LoginResult(success: false, message: lastError.value!);
+      return _loginFailure('mfaCodeMissing');
     }
 
     loading.value = true;
@@ -281,25 +315,32 @@ class SessionManager {
           )
           .timeout(const Duration(seconds: 20));
 
-      final payload = _parseBody(response.body);
       if (response.statusCode != 200) {
-        final message = payload['message'] as String? ?? 'MFA 验证失败';
-        lastError.value = message;
-        return LoginResult(success: false, message: message);
+        return _loginFailure(switch (response.statusCode) {
+          408 => 'connectorLoginTimedOut',
+          429 => 'connectorLoginTryLater',
+          >= 500 => 'connectorLoginServerUnavailable',
+          _ => 'connectorMfaVerificationFailed',
+        });
       }
 
       return await _completeLogin(
-        payload: payload,
+        payload: _parseBody(response.body),
         responseHeaders: response.headers,
         fallbackUsername: currentUser.value ?? '',
       );
-    } catch (e) {
-      final message = 'MFA 验证失败: $e';
-      lastError.value = message;
-      return LoginResult(success: false, message: message);
+    } on TimeoutException {
+      return _loginFailure('connectorLoginTimedOut');
+    } catch (_) {
+      return _loginFailure('connectorMfaVerificationFailed');
     } finally {
       loading.value = false;
     }
+  }
+
+  LoginResult _loginFailure(String messageKey) {
+    lastError.value = messageKey;
+    return LoginResult(success: false, message: messageKey);
   }
 
   Future<LoginResult> _completeLogin({
@@ -310,8 +351,7 @@ class SessionManager {
     final token = _extractSessionToken(payload);
     final cookie = _extractSessionCookie(responseHeaders);
     if ((token ?? '').isEmpty && (cookie ?? '').isEmpty) {
-      lastError.value = '未返回有效会话信息';
-      return LoginResult(success: false, message: lastError.value!);
+      return _loginFailure('connectorLoginSessionMissing');
     }
 
     var prefs = await SharedPreferences.getInstance();
@@ -368,7 +408,7 @@ class SessionManager {
     }
     await prefs.setString(_prefsUserKey, savedUser);
 
-    return const LoginResult(success: true, message: '登录成功');
+    return const LoginResult(success: true, message: 'loginSuccess');
   }
 
   Future<void> logout() async {
