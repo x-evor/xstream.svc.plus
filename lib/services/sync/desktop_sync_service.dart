@@ -588,6 +588,7 @@ class DesktopSyncService {
             ? stopTunnelForTesting!()
             : NativeBridge.stopNodeForTunnel());
         addAppLog('[sync reload] $stopMsg');
+        if (!NativeBridge.isStopAccepted(stopMsg)) return;
         final startMsg = await (startTunnelForTesting != null
             ? startTunnelForTesting!(nodeName)
             : NativeBridge.startNodeForTunnel(nodeName));
@@ -600,6 +601,7 @@ class DesktopSyncService {
             ? stopNodeServiceForTesting!(nodeName)
             : NativeBridge.stopNodeService(nodeName));
         addAppLog('[sync reload] $stopMsg');
+        if (!NativeBridge.isStopAccepted(stopMsg)) return;
         final startMsg = await (startNodeServiceForTesting != null
             ? startNodeServiceForTesting!(nodeName)
             : NativeBridge.startNodeService(nodeName));

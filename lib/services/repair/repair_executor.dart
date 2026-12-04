@@ -18,9 +18,18 @@ class OwnTunnelRepair {
     Future<void> Function(String node)? stopNodeService,
     Future<void> Function()? clearOwnProxy,
   })  : _activeNode = activeNode ?? GlobalState.activeNodeName,
-        _stopTunnel = stopTunnel ?? (() => NativeBridge.stopNodeForTunnel()),
-        _stopNodeService =
-            stopNodeService ?? ((n) => NativeBridge.stopNodeService(n)),
+        _stopTunnel = stopTunnel ??
+            (() async {
+              if (NativeBridge.isTunMode) {
+                await _requireStop(NativeBridge.stopNodeForTunnel());
+              }
+            }),
+        _stopNodeService = stopNodeService ??
+            ((node) async {
+              if (!NativeBridge.isTunMode) {
+                await _requireStop(NativeBridge.stopNodeService(node));
+              }
+            }),
         _clearOwnProxy =
             clearOwnProxy ?? (() => NativeBridge.setSystemProxy(false, ''));
 
@@ -28,6 +37,12 @@ class OwnTunnelRepair {
   final Future<void> Function() _stopTunnel;
   final Future<void> Function(String node) _stopNodeService;
   final Future<void> Function() _clearOwnProxy;
+
+  static Future<void> _requireStop(Future<String> result) async {
+    if (!NativeBridge.isStopAccepted(await result)) {
+      throw StateError('connection_stop_unconfirmed');
+    }
+  }
 
   Future<void> run(List<ConflictFinding> findings) async {
     final node = _activeNode.value;

@@ -1,10 +1,11 @@
-// Package corestatus carries startup state without connection credentials.
+// Package corestatus carries lifecycle state without connection credentials.
 package corestatus
 
 import (
 	"encoding/json"
 	"errors"
 	"os"
+	"strconv"
 	"syscall"
 )
 
@@ -50,4 +51,9 @@ func Read(path string) (Status, error) {
 	var status Status
 	err = json.Unmarshal(data, &status)
 	return status, err
+}
+
+// StopRequestPath scopes the request to the process that published the startup state.
+func StopRequestPath(statusPath string, pid uint32) string {
+	return statusPath + ".stop-" + strconv.FormatUint(uint64(pid), 10)
 }

@@ -217,7 +217,7 @@ void main() {
       final events = <String>[];
       sync.stopTunnelForTesting = () async {
         events.add('stopNodeForTunnel');
-        return 'stopped';
+        return 'success';
       };
       sync.startTunnelForTesting = (name) async {
         events.add('startNodeForTunnel:$name');
@@ -225,7 +225,7 @@ void main() {
       };
       sync.stopNodeServiceForTesting = (name) async {
         events.add('stopNodeService:$name');
-        return 'stopped';
+        return 'success';
       };
       sync.startNodeServiceForTesting = (name) async {
         events.add('startNodeService:$name');

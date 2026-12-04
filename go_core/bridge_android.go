@@ -246,13 +246,12 @@ func StopXrayTunnel(handle C.longlong) *C.char {
 	if _, ok := androidTunnelSession.Load(id); !ok {
 		return C.CString("error:session not found")
 	}
-	androidTunnelSession.Delete(id)
-
 	if xray.GetXrayState() {
 		if err := androidStopXrayInternal(); err != nil {
 			return C.CString("error:" + err.Error())
 		}
 	}
+	androidTunnelSession.Delete(id)
 	_ = os.Unsetenv(platform.TunFdKey)
 	_ = os.Unsetenv(platform.NormalizeEnvName(platform.TunFdKey))
 	clearAndroidNodeRegistry()
@@ -289,4 +288,3 @@ func PerformAction(action, password *C.char) *C.char {
 
 //export IsXrayDownloading
 func IsXrayDownloading() C.int { return 0 }
-

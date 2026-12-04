@@ -68,7 +68,11 @@ class NativeBridge {
     required String status,
     String? lastError,
   }) {
-    if (status == 'connected') return true;
+    if (status == 'connected' ||
+        status == 'reasserting' ||
+        status == 'disconnecting') {
+      return true;
+    }
     if (status != 'connecting') return false;
     return lastError != 'vpn_permission_required';
   }
@@ -549,63 +553,62 @@ class NativeBridge {
   }
 
   static Future<String> _stopNodeForTunnelInternal() async {
-    // ── Darwin: delegate to official Packet Tunnel control path ────
-    if (_isDarwin) {
-      final result = await _stopPacketTunnelInternal();
-      if (Platform.isIOS && result != iosTunnelStopConfirmed) {
-        return result;
-      }
-      _mobileActiveNodeName = null;
-      TrafficRouting.markActiveMode(null);
-      return result;
-    }
-
-    // ── Windows / Linux: FFI stopXray ───────────────────────────────
     if (Platform.isWindows || Platform.isLinux) {
       try {
-        if (_useFfi) {
-          final resPtr = _ffi.stopXray();
-          final result = resPtr.cast<Utf8>().toDartString();
-          _ffi.freeCString(resPtr);
-          if (Platform.isLinux) {
-            await _invokeLinuxDesktopCommand(
-              'stopTunnelHelper',
-              payload: <String, dynamic>{'mode': 'tun'},
-            );
-            await _notifyLinuxDesktop('XConnect', 'Tunnel Mode disconnected');
+        if (!_useFfi) return '停止失败: FFI 不可用';
+        final result = stopXray();
+        // The Linux helper owns the system interface even if the core has
+        // already exited. Always let it perform its own cleanup.
+        if (Platform.isLinux) {
+          final helper = await _invokeLinuxDesktopCommand(
+            'stopTunnelHelper',
+            payload: <String, dynamic>{'mode': 'tun'},
+          );
+          if (helper['ok'] != true) {
+            return '停止失败: ${helper['message'] ?? 'tunnel helper stop failed'}';
           }
-          if (result.toLowerCase().startsWith('success')) {
-            TrafficRouting.markActiveMode(null);
-            return 'TUN 模式已停止';
-          }
-          return '停止失败: $result';
         }
-        return '停止失败: FFI 不可用';
+        if (!isStopAccepted(result)) return '停止失败: $result';
+        final confirmed = await _waitForPacketTunnelStopped();
+        if (!confirmed) return '停止失败: tunnel_stop_unconfirmed';
+        TrafficRouting.markActiveMode(null);
+        if (Platform.isLinux) {
+          await _notifyLinuxDesktop('XConnect', 'Tunnel Mode disconnected');
+        }
+        return tunnelStopConfirmed;
       } catch (e) {
         return '停止失败: $e';
       }
     }
 
-    // ── Android: delegate to existing stopPacketTunnel ──────────────
     final result = await _stopPacketTunnelInternal();
-    _mobileActiveNodeName = null;
-    TrafficRouting.markActiveMode(null);
+    if (result == tunnelStopConfirmed) {
+      _mobileActiveNodeName = null;
+      TrafficRouting.markActiveMode(null);
+    }
     return result;
+  }
+
+  static bool isStopAccepted(String result) {
+    final normalized = result.trim().toLowerCase();
+    return normalized == 'success' ||
+        normalized.startsWith('success:') ||
+        normalized == '已停止' ||
+        normalized == 'error:not running' ||
+        normalized == tunnelStopConfirmed.toLowerCase();
   }
 
   // 启动节点服务（防止重复启动）— 代理模式
   static Future<String> startNodeService(String nodeName) {
-    return _runSerializedConnectionOp(
-      () async {
-        final result = await _startNodeServiceInternal(nodeName);
-        final node = VpnConfig.getNodeByName(nodeName);
-        if (node == null || !VpnConfig.canUseNode(node)) {
-          await _stopNodeServiceInternal(nodeName);
-          return "Connection is not authorized";
-        }
-        return result;
-      },
-    );
+    return _runSerializedConnectionOp(() async {
+      final result = await _startNodeServiceInternal(nodeName);
+      final node = VpnConfig.getNodeByName(nodeName);
+      if (node == null || !VpnConfig.canUseNode(node)) {
+        await _stopNodeServiceInternal(nodeName);
+        return "Connection is not authorized";
+      }
+      return result;
+    });
   }
 
   static Future<String> _startNodeServiceInternal(String nodeName) async {
@@ -715,14 +718,12 @@ class NativeBridge {
     if (_isMobile || Platform.isMacOS) {
       try {
         final result = stopXray();
-        _mobileActiveNodeName = null;
-        if (result.toLowerCase().startsWith('success') ||
-            result.contains('not running')) {
+        if (isStopAccepted(result)) {
+          _mobileActiveNodeName = null;
           return 'success';
         }
         return result;
       } catch (e) {
-        _mobileActiveNodeName = null;
         return '停止失败: $e';
       }
     }
@@ -736,7 +737,10 @@ class NativeBridge {
       _ffi.freeCString(resPtr);
       malloc.free(namePtr);
       if (Platform.isLinux && result.toLowerCase().startsWith('success')) {
-        await _invokeLinuxDesktopCommand('clearSystemProxy');
+        final proxy = await _invokeLinuxDesktopCommand('clearSystemProxy');
+        if (proxy['ok'] != true) {
+          return '停止失败: ${proxy['message'] ?? 'system proxy cleanup failed'}';
+        }
         await _notifyLinuxDesktop('XConnect', 'Proxy Mode disconnected');
       }
       return result;
@@ -1670,7 +1674,7 @@ class NativeBridge {
     return _startNodeForTunnelInternal(resolved.node.name);
   }
 
-  static const iosTunnelStopConfirmed = 'Packet Tunnel disconnected';
+  static const tunnelStopConfirmed = 'Packet Tunnel disconnected';
 
   /// Stop Packet Tunnel on Darwin platforms.
   static Future<String> stopPacketTunnel() {
@@ -1683,7 +1687,12 @@ class NativeBridge {
         final result = await _channel
             .invokeMethod<String>('stopPacketTunnel')
             .timeout(const Duration(seconds: 10));
-        return result ?? 'Packet Tunnel stop request submitted';
+        if (result != 'stop_submitted') {
+          return '停止失败: ${result ?? 'tunnel_stop_unconfirmed'}';
+        }
+        return await _waitForPacketTunnelStopped()
+            ? tunnelStopConfirmed
+            : '停止失败: tunnel_stop_unconfirmed';
       } on MissingPluginException {
         return '插件未实现';
       } on PlatformException catch (e) {
@@ -1696,12 +1705,10 @@ class NativeBridge {
     if (!_isDarwin) return '当前平台暂不支持';
     _ensureDarwinFlutterApiReady();
     try {
-      await _darwinHostApi
-          .stopPacketTunnel()
-          .timeout(Duration(seconds: Platform.isIOS ? 15 : 10));
-      return Platform.isIOS
-          ? iosTunnelStopConfirmed
-          : 'Packet Tunnel stop request submitted';
+      await _darwinHostApi.stopPacketTunnel().timeout(
+            const Duration(seconds: 15),
+          );
+      return tunnelStopConfirmed;
     } on MissingPluginException {
       return '插件未实现';
     } on PlatformException catch (e) {
@@ -1711,31 +1718,25 @@ class NativeBridge {
     }
   }
 
+  static Future<bool> _waitForPacketTunnelStopped() async {
+    final elapsed = Stopwatch()..start();
+    while (elapsed.elapsed < const Duration(seconds: 8)) {
+      final snapshot = await getPacketTunnelStatus();
+      if (snapshot.isStopped) return true;
+      await Future<void>.delayed(const Duration(milliseconds: 250));
+    }
+    return false;
+  }
+
   static Future<bool> _ensurePacketTunnelStoppedBeforeStart() async {
     if (Platform.isAndroid) {
-      try {
-        await _channel.invokeMethod<String>('stopPacketTunnel');
-      } catch (_) {}
-      return true;
+      return await _stopPacketTunnelInternal() == tunnelStopConfirmed;
     }
 
     if (!_isDarwin) return true;
     _ensureDarwinFlutterApiReady();
-    if (!Platform.isIOS) {
-      try {
-        final status = await _darwinHostApi.getPacketTunnelStatus();
-        const activeStates = <String>{
-          'connected',
-          'connecting',
-          'reasserting',
-          'disconnecting',
-        };
-        if (activeStates.contains(status.state)) {
-          await _darwinHostApi.stopPacketTunnel();
-          await Future<void>.delayed(const Duration(milliseconds: 300));
-        }
-      } catch (_) {}
-      return true;
+    if (Platform.isMacOS) {
+      return await _stopPacketTunnelInternal() == tunnelStopConfirmed;
     }
     try {
       const activeStates = <String>{
@@ -1816,9 +1817,9 @@ class NativeBridge {
   static Future<PacketTunnelStatus> getPacketTunnelStatus() async {
     if (Platform.isAndroid) {
       try {
-        final raw = await _channel.invokeMethod<Map<dynamic, dynamic>>(
-          'getPacketTunnelStatus',
-        );
+        final raw = await _channel
+            .invokeMethod<Map<dynamic, dynamic>>('getPacketTunnelStatus')
+            .timeout(const Duration(seconds: 5));
         if (raw == null) {
           TrafficRouting.markActiveMode(null);
           return _tunStatusFallback;
@@ -1844,37 +1845,28 @@ class NativeBridge {
     }
 
     if (Platform.isWindows || Platform.isLinux) {
-      final snapshot = await getDesktopRuntimeSnapshot();
-      final isConnected = snapshot.running && snapshot.isTunnelReady;
-      if (isConnected) {
-        if (TrafficRouting.activeMode.value == null) {
-          TrafficRouting.markActiveMode(
-              _lastCompiledTunnelMode ?? TrafficMode.smart);
-        }
-      } else if (!snapshot.running) {
+      final status = (await getDesktopRuntimeSnapshot()).packetTunnelStatus;
+      if (status.status == 'connected' &&
+          TrafficRouting.activeMode.value == null) {
+        TrafficRouting.markActiveMode(
+            _lastCompiledTunnelMode ?? TrafficMode.smart);
+      } else if (status.isStopped) {
         TrafficRouting.markActiveMode(null);
       }
-      return PacketTunnelStatus(
-        status: isConnected
-            ? 'connected'
-            : (snapshot.running ? 'connecting' : 'disconnected'),
-        utunInterfaces: const [],
-        lastError: snapshot.lastError,
-      );
+      return status;
     }
 
     if (!_isDarwin) return _tunStatusFallback;
     _ensureDarwinFlutterApiReady();
     try {
-      final status = Platform.isIOS
-          ? await _darwinHostApi
-              .getPacketTunnelStatus()
-              .timeout(const Duration(seconds: 5))
-          : await _darwinHostApi.getPacketTunnelStatus();
+      final status = await _darwinHostApi.getPacketTunnelStatus().timeout(
+            const Duration(seconds: 5),
+          );
       if (status.state == 'connected') {
         if (TrafficRouting.activeMode.value == null) {
           TrafficRouting.markActiveMode(
-              _lastCompiledTunnelMode ?? TrafficMode.smart);
+            _lastCompiledTunnelMode ?? TrafficMode.smart,
+          );
         }
       } else if (status.state == 'disconnected' || status.state == 'invalid') {
         TrafficRouting.markActiveMode(null);
@@ -2343,8 +2335,22 @@ class PacketTunnelStatus {
     this.startedAt,
   });
 
+  bool get isStopped => switch (status) {
+        'disconnected' || 'invalid' || 'not_configured' => true,
+        _ => false,
+      };
+
+  bool get isActive => switch (status) {
+        'connected' || 'connecting' || 'reasserting' || 'disconnecting' => true,
+        _ => false,
+      };
+
   factory PacketTunnelStatus.fromMap(Map<Object?, Object?> map) {
-    final status = map['status'] as String? ?? 'unknown';
+    final rawStatus = map['status'] as String? ?? 'unknown';
+    final status =
+        map['permissionPending'] == true && rawStatus == 'disconnected'
+            ? 'connecting'
+            : rawStatus;
     final utunRaw = map['utun'];
     final utunList =
         utunRaw is List ? utunRaw.whereType<String>().toList() : <String>[];
@@ -2387,6 +2393,24 @@ class DesktopRuntimeSnapshot {
 
   bool get isTunnelReady =>
       tunnelInterface != null && tunnelInterfaceUp && defaultRouteThroughTunnel;
+
+  PacketTunnelStatus get packetTunnelStatus {
+    final String status;
+    if (updatedAt == null) {
+      status = 'unknown';
+    } else if (running) {
+      status = isTunnelReady ? 'connected' : 'connecting';
+    } else if (tunnelInterfaceUp || defaultRouteThroughTunnel) {
+      status = 'disconnecting';
+    } else {
+      status = lastError?.isNotEmpty == true ? 'unknown' : 'disconnected';
+    }
+    return PacketTunnelStatus(
+      status: status,
+      utunInterfaces: const [],
+      lastError: lastError,
+    );
+  }
 
   factory DesktopRuntimeSnapshot.fromJsonString(String jsonString) {
     if (jsonString.trim().isEmpty) {

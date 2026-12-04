@@ -177,14 +177,18 @@ func linuxTunnelInterfaceState() (bool, bool, string) {
 	if err != nil {
 		return false, false, "secure tunnel interface is unavailable"
 	}
-	if iface.Flags&net.FlagUp == 0 {
-		return false, false, "secure tunnel interface is down"
-	}
-
-	// Xray's automatic route mode can use a policy table, so inspect every
-	// table rather than assuming that the main table owns the default route.
+	// Xray's automatic route mode can use a policy table. Check the route
+	// even if the interface is down, possibly while it is being removed.
+	up := iface.Flags&net.FlagUp != 0
 	output, err := runOutput("ip", "route", "show", "table", "all", "default", "dev", linuxTunnelInterfaceName)
-	if err != nil || strings.TrimSpace(output) == "" {
+	if err != nil {
+		return up, false, "secure tunnel route query failed"
+	}
+	route := strings.TrimSpace(output) != ""
+	if !up {
+		return false, route, "secure tunnel interface is down"
+	}
+	if !route {
 		return true, false, "secure tunnel default route is unavailable"
 	}
 	return true, true, ""
@@ -793,13 +797,12 @@ func StopXray() *C.char {
 //export GetDesktopRuntimeSnapshot
 func GetDesktopRuntimeSnapshot() *C.char {
 	interfaceUp, defaultRoute, lastError := linuxTunnelInterfaceState()
-	if !xray.GetXrayState() {
-		interfaceUp = false
-		defaultRoute = false
+	running := xray.GetXrayState()
+	if !running && lastError != "secure tunnel route query failed" {
 		lastError = ""
 	}
 	payload, err := json.Marshal(desktopRuntimeSnapshot{
-		Running:                   xray.GetXrayState(),
+		Running:                   running,
 		TunnelInterface:           linuxTunnelInterfaceName,
 		TunnelInterfaceUp:         interfaceUp,
 		DefaultRouteThroughTunnel: defaultRoute,

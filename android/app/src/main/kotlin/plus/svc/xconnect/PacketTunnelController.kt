@@ -2,7 +2,11 @@ package plus.svc.xconnect
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
+import android.os.Build
+import android.os.Process
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
@@ -21,6 +25,7 @@ internal object PacketTunnelController {
     private const val STATE_DISCONNECTED = "disconnected"
     private const val STATE_CONNECTING = "connecting"
     private const val STATE_CONNECTED = "connected"
+    private const val STATE_DISCONNECTING = "disconnecting"
     private const val STATE_INVALID = "invalid"
 
     private fun encodeProfile(profileMap: Map<*, *>): String {
@@ -126,10 +131,37 @@ internal object PacketTunnelController {
     }
 
     fun stop(context: Context): String {
-        context.stopService(Intent(context, XConnectPacketTunnelService::class.java))
-        markDisconnected(context)
+        writeState(context, STATE_DISCONNECTING)
         clearPendingPermission(context)
+        val failure = XConnectPacketTunnelService.disconnectActiveTunnel()
+        if (failure != null) {
+            writeError(context, failure)
+            return "stop_failed:$failure"
+        }
+        context.stopService(Intent(context, XConnectPacketTunnelService::class.java))
+        confirmDisconnected(context)
         return "stop_submitted"
+    }
+
+    fun canStartTunnel(context: Context): Boolean = readState(context) == STATE_CONNECTING
+
+    @Suppress("DEPRECATION") // Read all visible networks, including non-default VPNs.
+    private fun hasOwnedVpnNetwork(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        val connectivity = context.getSystemService(ConnectivityManager::class.java)
+        return connectivity.allNetworks.any { network ->
+            val capabilities = connectivity.getNetworkCapabilities(network)
+            capabilities != null && capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                capabilities.ownerUid == Process.myUid()
+        }
+    }
+
+    private fun confirmDisconnected(context: Context): Boolean {
+        if (XConnectPacketTunnelService.hasTunnelResources() || hasOwnedVpnNetwork(context)) {
+            return false
+        }
+        markDisconnected(context)
+        return true
     }
 
     fun refreshVpnNotification(context: Context) {
@@ -145,9 +177,19 @@ internal object PacketTunnelController {
         val savedPath = prefs(context).getString(KEY_PROFILE, null)?.let { raw ->
             runCatching { JSONObject(raw).optString("configPath") }.getOrNull()
         }
+        val state = readState(context)
+        val status = when {
+            state == STATE_CONNECTING -> state
+            state == STATE_CONNECTED && XConnectPacketTunnelService.hasTunnelResources() -> state
+            state == STATE_CONNECTED || state == STATE_DISCONNECTING ->
+                if (confirmDisconnected(context)) STATE_DISCONNECTED else STATE_DISCONNECTING
+            XConnectPacketTunnelService.hasTunnelResources() || hasOwnedVpnNetwork(context) ->
+                STATE_DISCONNECTING
+            else -> state
+        }
         return mapOf(
             "savedConfigPath" to savedPath,
-            "status" to readState(context),
+            "status" to status,
             "utun" to emptyList<String>(),
             "lastError" to prefs(context).getString(KEY_ERROR, null),
             "startedAt" to prefs(context).getLong(KEY_STARTED_AT, 0L).takeIf { it > 0L },
@@ -198,10 +240,15 @@ internal object PacketTunnelController {
         clearPendingPermission(context)
     }
 
-    fun onServiceDestroyed(context: Context) {
+    fun onServiceDestroyed(context: Context, failure: String?) {
         val state = readState(context)
-        if (state == STATE_CONNECTING || state == STATE_CONNECTED) {
-            markDisconnected(context)
+        if (failure != null) {
+            writeState(context, STATE_DISCONNECTING)
+            writeError(context, failure)
+        } else if (state == STATE_CONNECTING || state == STATE_CONNECTED ||
+            state == STATE_DISCONNECTING) {
+            writeState(context, STATE_DISCONNECTING)
+            confirmDisconnected(context)
         }
     }
 

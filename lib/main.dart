@@ -121,6 +121,7 @@ class MainPage extends StatefulWidget {
 class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
   static const double _mobileBreakpoint = 900;
   int _currentIndex = 0;
+  bool _restoringConnectionMode = false;
 
   DesktopPlatformCapabilities get _desktopCapabilities =>
       DesktopPlatformCapabilities.current;
@@ -314,6 +315,7 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
     if (GlobalState.tunnelProxyEnabled.value != tunnelEnabled) {
       GlobalState.tunnelProxyEnabled.value = tunnelEnabled;
     }
+    if (_restoringConnectionMode) return;
     addAppLog('切换连接模式为 $mode');
 
     // Stop the active connection in the old mode so the user re-connects
@@ -328,8 +330,24 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
         // Was in TUN mode → stop packet tunnel
         stopMsg = await NativeBridge.stopNodeForTunnel();
       }
-      GlobalState.activeNodeName.value = '';
       addAppLog('[mode switch] $stopMsg');
+      if (!NativeBridge.isStopAccepted(stopMsg)) {
+        if (GlobalState.connectionMode.value == mode) {
+          _restoringConnectionMode = true;
+          try {
+            GlobalState.setTunnelModeEnabled(!tunnelEnabled);
+          } finally {
+            _restoringConnectionMode = false;
+          }
+        }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.l10n.get('vpnStopUnconfirmed'))),
+          );
+        }
+        return;
+      }
+      GlobalState.activeNodeName.value = '';
 
       final startMsg = tunnelEnabled
           ? await NativeBridge.startNodeForTunnel(activeNode)
@@ -380,8 +398,9 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
         await _stopAccelerationFromMenu(payload);
         break;
       case 'reconnectAcceleration':
-        await _stopAccelerationFromMenu(payload);
-        await _startAccelerationFromMenu(payload);
+        if (await _stopAccelerationFromMenu(payload)) {
+          await _startAccelerationFromMenu(payload);
+        }
         break;
       case 'connectionStateChanged':
         final connected = payload['connected'] == true;
@@ -430,16 +449,25 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _stopAccelerationFromMenu(Map<String, dynamic> payload) async {
+  Future<bool> _stopAccelerationFromMenu(Map<String, dynamic> payload) async {
     String nodeName = (payload['nodeName'] as String?)?.trim() ?? '';
     nodeName = nodeName.isEmpty ? GlobalState.activeNodeName.value : nodeName;
-    if (nodeName.isEmpty) return;
     final useTunMode = NativeBridge.isTunMode;
+    if (nodeName.isEmpty && !useTunMode) return true;
     final message = useTunMode
         ? await NativeBridge.stopNodeForTunnel()
         : await NativeBridge.stopNodeService(nodeName);
-    GlobalState.activeNodeName.value = '';
     addAppLog('[menu] $message');
+    if (!NativeBridge.isStopAccepted(message)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.get('vpnStopUnconfirmed'))),
+        );
+      }
+      return false;
+    }
+    GlobalState.activeNodeName.value = '';
+    return true;
   }
 
   Future<void> _onLocaleChanged() async {
