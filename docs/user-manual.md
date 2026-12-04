@@ -150,6 +150,12 @@ DoH 则为业务 A 查询加密这一段传输。关闭 DoH 后重连即可恢�
 
 ---
 
+## 连接器入门
+
+1. 在「连接器」点「查看自建部署指南」，按 [XConnect Edge Agent](https://github.com/ai-workspace-xstream/xconnect-edge-agent) 的说明部署服务端，再从右上角「+」导入 VLESS 链接。导入无需账号。
+2. 如需注册，点「还没有 XConnect 账号？」切换主按钮，再点「注册 XConnect 账号」进入浏览器。完成后返回「连接器」，点「已有账号？」切回连接表单。
+3. 填写工作区服务方提供的 Accounts 端点、账号和密码，再点「连接账号」。端点可以填域名或 HTTP(S) 账号服务地址，例如 `https://accounts.example.com`。
+
 ## 自托管连接器登录异常
 
 后台同步遇到权限或节点接口 401 时，不自动退出登录，也不删除已保存的登录凭据、
