@@ -1,7 +1,10 @@
 package plus.svc.xconnect
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.result.contract.ActivityResultContracts
 import io.flutter.embedding.android.FlutterFragmentActivity
@@ -9,6 +12,11 @@ import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterFragmentActivity() {
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) PacketTunnelController.refreshVpnNotification(this)
+        }
+
     private val vpnPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             val granted = result.resultCode == Activity.RESULT_OK
@@ -16,7 +24,9 @@ class MainActivity : FlutterFragmentActivity() {
                 "XConnectPacketTunnel",
                 "vpn consent result: code=${result.resultCode} granted=$granted"
             )
-            PacketTunnelController.onVpnPermissionResult(this, granted)
+            if (PacketTunnelController.onVpnPermissionResult(this, granted) == "start_submitted") {
+                offerVpnNotifications()
+            }
         }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -32,11 +42,13 @@ class MainActivity : FlutterFragmentActivity() {
                 }
                 "startPacketTunnel" -> {
                     val args = call.arguments as? Map<*, *>
-                    result.success(
-                        PacketTunnelController.start(this, args) { intent ->
-                            vpnPermissionLauncher.launch(intent)
-                        }
-                    )
+                    val status = PacketTunnelController.start(this, args) { intent ->
+                        vpnPermissionLauncher.launch(intent)
+                    }
+                    result.success(status)
+                    if (status == "start_submitted") {
+                        offerVpnNotifications()
+                    }
                 }
                 "stopPacketTunnel" -> result.success(PacketTunnelController.stop(this))
                 "getPacketTunnelStatus" -> result.success(PacketTunnelController.status(this))
@@ -50,6 +62,17 @@ class MainActivity : FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun offerVpnNotifications() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) return
+
+        val preferences = getPreferences(MODE_PRIVATE)
+        if (preferences.getBoolean("vpn_notification_permission_requested", false)) return
+        preferences.edit().putBoolean("vpn_notification_permission_requested", true).apply()
+        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun openVpnSettings(): String {
