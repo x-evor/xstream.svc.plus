@@ -79,6 +79,15 @@ promoting to closed or production testing.
   describe the actual data handling and permissions. See the
   [System VPN store review checks](publish-stores.md#system-vpn-流量方式审核)
   for the routing modes, encryption verification and reviewer steps.
+- The user starts the Android VPN from XConnect. After Android grants VPN
+  authorization, the service moves to the foreground using `systemExempted`
+  on Android 14 and later. XConnect shows a VPN status notification while it
+  runs and removes it on stop. Android 13 and later need the user's notification
+  permission for the notification to appear in the notification drawer.
+- After replacing an older bundle, declare the foreground service type reported
+  by Play for the new bundle. On the same build, verify a fresh VPN consent
+  flow, a continued connection and notification while using another app, and
+  cleanup after Disconnect and after stopping the VPN in Android Settings.
 
 After the signed AAB passes internal testing, promote through closed testing
 before requesting production access.

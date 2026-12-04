@@ -1,0 +1,6 @@
+<resources>
+    <string name="vpn_notification_channel">VPN 连接</string>
+    <string name="vpn_notification_title">XConnect VPN</string>
+    <string name="vpn_notification_connecting">正在连接…</string>
+    <string name="vpn_notification_connected">VPN 已连接。点按打开 XConnect。</string>
+</resources>

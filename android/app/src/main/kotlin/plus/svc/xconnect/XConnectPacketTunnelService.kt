@@ -1,6 +1,11 @@
 package plus.svc.xconnect
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.net.IpPrefix
 import android.net.VpnService
 import android.os.Build
@@ -15,19 +20,86 @@ class XConnectPacketTunnelService : VpnService() {
     private var tunnelHandle: Long = 0L
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        when (intent?.action) {
-            ACTION_START -> startTunnel(intent.getStringExtra(EXTRA_PROFILE_JSON))
-            ACTION_STOP -> {
-                stopTunnel()
-                stopSelf()
+        if (intent?.action == ACTION_REFRESH_NOTIFICATION) {
+            if (tunnelHandle > 0L) {
+                showConnectedNotification()
+            } else {
+                stopSelf(startId)
             }
+            return START_NOT_STICKY
         }
-        return START_STICKY
+        if (intent?.action != ACTION_START) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        try {
+            // Promote the service before DNS, route setup or native tunnel work.
+            val notification = vpnNotification(R.string.vpn_notification_connecting)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    VPN_NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
+                )
+            } else {
+                startForeground(VPN_NOTIFICATION_ID, notification)
+            }
+        } catch (e: RuntimeException) {
+            PacketTunnelController.markFailed(this, "foreground_start_failed:${e.javaClass.simpleName}")
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        startTunnel(intent.getStringExtra(EXTRA_PROFILE_JSON))
+        return START_NOT_STICKY
+    }
+
+    override fun onRevoke() {
+        stopSelf()
     }
 
     override fun onDestroy() {
         stopTunnel()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        PacketTunnelController.onServiceDestroyed(this)
         super.onDestroy()
+    }
+
+    private fun vpnNotification(status: Int): Notification {
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(
+                    VPN_NOTIFICATION_CHANNEL,
+                    getString(R.string.vpn_notification_channel),
+                    NotificationManager.IMPORTANCE_LOW
+                )
+            )
+            Notification.Builder(this, VPN_NOTIFICATION_CHANNEL)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        val openApp = PendingIntent.getActivity(
+            this, 0,
+            Intent(this, MainActivity::class.java)
+                .setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return builder
+            .setSmallIcon(R.drawable.ic_vpn_notification)
+            .setContentTitle(getString(R.string.vpn_notification_title))
+            .setContentText(getString(status))
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+            .build()
+    }
+
+    private fun showConnectedNotification() {
+        getSystemService(NotificationManager::class.java).notify(
+            VPN_NOTIFICATION_ID, vpnNotification(R.string.vpn_notification_connected)
+        )
     }
 
     private fun startTunnel(profileJson: String?) {
@@ -136,7 +208,6 @@ class XConnectPacketTunnelService : VpnService() {
 
             if (!NativePacketTunnelBridge.isAvailable()) {
                 PacketTunnelController.markFailed(this, "native_bridge_unavailable")
-                stopTunnel(markDisconnected = false)
                 stopSelf()
                 return
             }
@@ -144,22 +215,21 @@ class XConnectPacketTunnelService : VpnService() {
             tunnelHandle = NativePacketTunnelBridge.startTunnel(tunnelConfig, tunFd)
             if (tunnelHandle <= 0L) {
                 PacketTunnelController.markFailed(this, "xray_start_failed")
-                stopTunnel(markDisconnected = false)
                 stopSelf()
                 return
             }
 
             android.util.Log.i(LOG_TAG, "packet tunnel engine started fd=$tunFd")
             PacketTunnelController.markConnected(this, profileJson)
+            showConnectedNotification()
         } catch (t: Throwable) {
-            android.util.Log.e(LOG_TAG, "packet tunnel start failed: ${t.message}")
-            PacketTunnelController.markFailed(this, t.message ?: "start_failed")
-            stopTunnel(markDisconnected = false)
+            android.util.Log.e(LOG_TAG, "packet tunnel start failed: ${t.javaClass.simpleName}")
+            PacketTunnelController.markFailed(this, "start_failed:${t.javaClass.simpleName}")
             stopSelf()
         }
     }
 
-    private fun stopTunnel(markDisconnected: Boolean = true) {
+    private fun stopTunnel() {
         if (tunnelHandle > 0L) {
             try {
                 NativePacketTunnelBridge.stopTunnel(tunnelHandle)
@@ -177,10 +247,6 @@ class XConnectPacketTunnelService : VpnService() {
         } catch (_: Throwable) {
         } finally {
             tunInterface = null
-        }
-
-        if (markDisconnected) {
-            PacketTunnelController.markDisconnected(this)
         }
     }
 
@@ -406,8 +472,10 @@ class XConnectPacketTunnelService : VpnService() {
 
     companion object {
         private const val LOG_TAG = "XConnectPacketTunnel"
+        private const val VPN_NOTIFICATION_CHANNEL = "xconnect_vpn"
+        private const val VPN_NOTIFICATION_ID = 1001
         const val ACTION_START = "plus.svc.xconnect.securetunnel.START"
-        const val ACTION_STOP = "plus.svc.xconnect.securetunnel.STOP"
+        const val ACTION_REFRESH_NOTIFICATION = "plus.svc.xconnect.securetunnel.REFRESH_NOTIFICATION"
         const val EXTRA_PROFILE_JSON = "profile_json"
     }
 }

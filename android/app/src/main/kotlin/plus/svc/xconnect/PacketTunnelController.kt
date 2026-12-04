@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.VpnService
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import org.json.JSONObject
 
 internal object PacketTunnelController {
@@ -112,28 +113,32 @@ internal object PacketTunnelController {
             putExtra(XConnectPacketTunnelService.EXTRA_PROFILE_JSON, stored)
         }
         return try {
-            context.startService(intent)
+            ContextCompat.startForegroundService(context, intent)
             android.util.Log.i(LOG_TAG, "startService: submitted")
             "start_submitted"
         } catch (t: Throwable) {
             // A background start throws on API 26+; swallowing it left the UI
             // waiting on a service that was never going to run.
-            android.util.Log.e(LOG_TAG, "startService failed: ${t.javaClass.simpleName}: ${t.message}")
+            android.util.Log.e(LOG_TAG, "startService failed: ${t.javaClass.simpleName}")
             markFailed(context, "service_start_failed:${t.javaClass.simpleName}")
             "启动失败: ${t.javaClass.simpleName}"
         }
     }
 
     fun stop(context: Context): String {
-        val intent = Intent(context, XConnectPacketTunnelService::class.java).apply {
-            action = XConnectPacketTunnelService.ACTION_STOP
-        }
-        context.startService(intent)
-        writeState(context, STATE_DISCONNECTED)
-        clearError(context)
-        clearStartedAt(context)
+        context.stopService(Intent(context, XConnectPacketTunnelService::class.java))
+        markDisconnected(context)
         clearPendingPermission(context)
         return "stop_submitted"
+    }
+
+    fun refreshVpnNotification(context: Context) {
+        val state = readState(context)
+        if (state == STATE_CONNECTING || state == STATE_CONNECTED) {
+            context.startService(Intent(context, XConnectPacketTunnelService::class.java).apply {
+                action = XConnectPacketTunnelService.ACTION_REFRESH_NOTIFICATION
+            })
+        }
     }
 
     fun status(context: Context): Map<String, Any?> {
@@ -191,6 +196,13 @@ internal object PacketTunnelController {
         clearError(context)
         clearStartedAt(context)
         clearPendingPermission(context)
+    }
+
+    fun onServiceDestroyed(context: Context) {
+        val state = readState(context)
+        if (state == STATE_CONNECTING || state == STATE_CONNECTED) {
+            markDisconnected(context)
+        }
     }
 
     fun markFailed(context: Context, message: String) {
