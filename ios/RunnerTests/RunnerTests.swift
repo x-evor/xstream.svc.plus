@@ -38,12 +38,8 @@ final class RunnerTests: XCTestCase {
 
     try await stopPacketTunnel(api)
 
-    let disconnected = try await waitForStatus(
-      api,
-      acceptableStates: ["disconnected"],
-      timeout: packetTunnelStopTimeoutSeconds,
-      failOnTerminalError: false
-    )
+    // A successful stop must include confirmation from NetworkExtension.
+    let disconnected = try await currentStatus(api)
     XCTAssertEqual(disconnected.state, "disconnected")
   }
 

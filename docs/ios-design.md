@@ -32,6 +32,9 @@ Flutter UI (Dart)
 
 在 iOS Tunnel 模式下，运行时 canonical config 会移除本地 `SOCKS/HTTP` inbound，只保留 `tun` inbound，避免 `PacketTunnel` 扩展与 Host App 的本地端口监听冲突。
 
+用户点「断开」后，Swift Host 调用当前 XConnect 会话的 `stopVPNTunnel()`，并从
+`NEVPNStatusDidChange` 确认会话已停止。首页在前台读取系统状态，因此即使应用重新打开时没有本地活动节点，系统 VPN 仍在线也能显示状态并提供断开操作。切到后台不会自动断开用户已建立的 VPN。
+
 ## Secure Tunnel engine 集成
 
 1. 初始化 `libXray` 子模块：

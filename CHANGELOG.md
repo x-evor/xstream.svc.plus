@@ -1,5 +1,6 @@
 # Unreleased
 
+- On iOS and iPadOS, wait for the system VPN to disconnect and show its actual connection state when returning to XConnect.
 - Run Android VPN connections as a system-exempted foreground service with a connection status notification and remove it when the tunnel stops.
 - Update About screen core attribution to keep `libXray` and remove `Xray-core`, and inject the 7-character git short commit ID across macOS and iOS CLI and Xcode builds.
 - Simplify iOS/iPadOS manual connection entry to one paste field that accepts VLESS links while keeping macOS desktop connection entry unchanged.
