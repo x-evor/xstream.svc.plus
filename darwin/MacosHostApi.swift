@@ -361,13 +361,77 @@ class DarwinHostApiImpl: DarwinHostApi {
         completion(.success(()))
         return
       }
-      manager.connection.stopVPNTunnel()
-      self.clearStartedAt()
-      self.clearLastError()
-      self.emitPacketTunnelStateChanged()
-      completion(.success(()))
+      #if os(iOS)
+        self.stopIOSTunnel(manager.connection) { result in
+          if case .success = result {
+            self.clearStartedAt()
+            self.clearLastError()
+          }
+          self.emitPacketTunnelStateChanged()
+          completion(result)
+        }
+      #else
+        manager.connection.stopVPNTunnel()
+        self.clearStartedAt()
+        self.clearLastError()
+        self.emitPacketTunnelStateChanged()
+        completion(.success(()))
+      #endif
     }
   }
+
+  #if os(iOS)
+    private func stopIOSTunnel(
+      _ connection: NEVPNConnection,
+      completion: @escaping (Result<Void, Error>) -> Void
+    ) {
+      DispatchQueue.main.async {
+        if self.isIOSTunnelStopped(connection.status) {
+          completion(.success(()))
+          return
+        }
+
+        let center = NotificationCenter.default
+        var observer: NSObjectProtocol?
+        func finish(_ result: Result<Void, Error>) {
+          guard let token = observer else { return }
+          observer = nil
+          center.removeObserver(token)
+          completion(result)
+        }
+        func confirmStopped() -> Bool {
+          guard self.isIOSTunnelStopped(connection.status) else { return false }
+          finish(.success(()))
+          return true
+        }
+
+        observer = center.addObserver(
+          forName: .NEVPNStatusDidChange, object: connection, queue: .main
+        ) { _ in
+          _ = confirmStopped()
+        }
+        if confirmStopped() { return }
+        if connection.status != .disconnecting {
+          connection.stopVPNTunnel()
+        }
+        if confirmStopped() { return }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) {
+          if !confirmStopped() {
+            finish(.failure(PigeonError(
+              code: "vpn-stop-unconfirmed",
+              message: "iOS did not confirm that the VPN disconnected",
+              details: self.mapStatus(connection.status)
+            )))
+          }
+        }
+      }
+    }
+
+    private func isIOSTunnelStopped(_ status: NEVPNStatus) -> Bool {
+      status == .disconnected || status == .invalid
+    }
+  #endif
 
   func getPacketTunnelStatus(completion: @escaping (Result<TunnelStatus, Error>) -> Void) {
     loadTunnelManager { manager, error in
@@ -657,13 +721,20 @@ class DarwinHostApiImpl: DarwinHostApi {
         return
       }
       let providerId = self.packetTunnelProviderBundleId()
-      let manager = managers?.first(where: { mgr in
+      let matches = managers?.filter { mgr in
         guard let proto = mgr.protocolConfiguration as? NETunnelProviderProtocol else {
           return false
         }
         return proto.providerBundleIdentifier == providerId
-      })
-      completion(manager, nil)
+      } ?? []
+      #if os(iOS)
+        // An older install can leave duplicate profiles for our provider.
+        // Read and stop the live session even if a saved inactive one comes first.
+        let active = matches.first { !self.isIOSTunnelStopped($0.connection.status) }
+        completion(active ?? matches.first, nil)
+      #else
+        completion(matches.first, nil)
+      #endif
     }
   }
 

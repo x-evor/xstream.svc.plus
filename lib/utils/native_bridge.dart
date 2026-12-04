@@ -552,6 +552,9 @@ class NativeBridge {
     // ── Darwin: delegate to official Packet Tunnel control path ────
     if (_isDarwin) {
       final result = await _stopPacketTunnelInternal();
+      if (Platform.isIOS && result != iosTunnelStopConfirmed) {
+        return result;
+      }
       _mobileActiveNodeName = null;
       TrafficRouting.markActiveMode(null);
       return result;
@@ -1667,6 +1670,8 @@ class NativeBridge {
     return _startNodeForTunnelInternal(resolved.node.name);
   }
 
+  static const iosTunnelStopConfirmed = 'Packet Tunnel disconnected';
+
   /// Stop Packet Tunnel on Darwin platforms.
   static Future<String> stopPacketTunnel() {
     return _runSerializedConnectionOp(_stopPacketTunnelInternal);
@@ -1693,8 +1698,10 @@ class NativeBridge {
     try {
       await _darwinHostApi
           .stopPacketTunnel()
-          .timeout(const Duration(seconds: 10));
-      return 'Packet Tunnel stop request submitted';
+          .timeout(Duration(seconds: Platform.isIOS ? 15 : 10));
+      return Platform.isIOS
+          ? iosTunnelStopConfirmed
+          : 'Packet Tunnel stop request submitted';
     } on MissingPluginException {
       return '插件未实现';
     } on PlatformException catch (e) {
@@ -1859,7 +1866,11 @@ class NativeBridge {
     if (!_isDarwin) return _tunStatusFallback;
     _ensureDarwinFlutterApiReady();
     try {
-      final status = await _darwinHostApi.getPacketTunnelStatus();
+      final status = Platform.isIOS
+          ? await _darwinHostApi
+              .getPacketTunnelStatus()
+              .timeout(const Duration(seconds: 5))
+          : await _darwinHostApi.getPacketTunnelStatus();
       if (status.state == 'connected') {
         if (TrafficRouting.activeMode.value == null) {
           TrafficRouting.markActiveMode(
