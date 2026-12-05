@@ -140,7 +140,7 @@ jobs:
               build/macos/*.dmg
           - platform: macos
             arch: x64
-            runs_on: macos-26
+            runs_on: macos-26-intel
             artifact_name: build-macos-x64
             artifact_paths: |
               build/macos/*.dmg
