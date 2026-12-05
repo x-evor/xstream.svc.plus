@@ -86,6 +86,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _refreshTunStatus();
     _runtimeMcpService.init();
     GlobalState.settingsTabRequest.addListener(_onSettingsTabRequested);
+    GlobalState.networkDiagnosisEnabled.addListener(_onOptionalToolsChanged);
+    GlobalState.privacyCheckEnabled.addListener(_onOptionalToolsChanged);
+    GlobalState.repairToolsEnabled.addListener(_onOptionalToolsChanged);
+  }
+
+  void _onOptionalToolsChanged() {
+    if (!mounted) return;
+    setState(() {});
   }
 
   /// Wakes the widget so [_buildSettingsView] can resolve and consume the
@@ -857,12 +865,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _systemGroup(context),
           _developerGroup(context, isMobile: isMobile),
           _navigationGroup(context, isMobile: isMobile),
-          LiveDiagnosisSection(
-            onHowToFix: () => GlobalState.settingsTabRequest.value =
-                const SettingsTabRequest(id: SettingsTabId.system),
-          ),
-          const BrowserPrivacySection(),
-          const RepairSection(),
+          _optionalToolsGroup(context),
+          if (GlobalState.networkDiagnosisEnabled.value)
+            LiveDiagnosisSection(
+              onHowToFix: () {
+                if (!GlobalState.repairToolsEnabled.value) {
+                  GlobalState.repairToolsEnabled.value = true;
+                }
+                GlobalState.settingsTabRequest.value =
+                    const SettingsTabRequest(id: SettingsTabId.system);
+              },
+            ),
+          if (GlobalState.privacyCheckEnabled.value)
+            const BrowserPrivacySection(),
+          if (GlobalState.repairToolsEnabled.value) const RepairSection(),
         ],
       ),
     ];
@@ -1372,6 +1388,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  Widget _optionalToolsGroup(BuildContext context) {
+    Widget toolToggle({
+      required ValueNotifier<bool> notifier,
+      required IconData icon,
+      required String titleKey,
+      required String hintKey,
+    }) {
+      return ValueListenableBuilder<bool>(
+        valueListenable: notifier,
+        builder: (context, enabled, _) => SettingsRow(
+          icon: icon,
+          kind: SettingsRowKind.toggle,
+          title: context.l10n.get(titleKey),
+          description: context.l10n.get(hintKey),
+          switchValue: enabled,
+          onSwitchChanged: (value) {
+            notifier.value = value;
+          },
+        ),
+      );
+    }
+
+    return SettingsGroup(
+      title: context.l10n.get('experimentalFeatures'),
+      children: [
+        toolToggle(
+          notifier: GlobalState.networkDiagnosisEnabled,
+          icon: Icons.speed_outlined,
+          titleKey: 'diagTitle',
+          hintKey: 'diagIdleHint',
+        ),
+        toolToggle(
+          notifier: GlobalState.privacyCheckEnabled,
+          icon: Icons.privacy_tip_outlined,
+          titleKey: 'browserPrivacyTitle',
+          hintKey: 'browserPrivacyToggleHint',
+        ),
+        toolToggle(
+          notifier: GlobalState.repairToolsEnabled,
+          icon: Icons.build_outlined,
+          titleKey: 'repairToolsTitle',
+          hintKey: 'repairToolsToggleHint',
+        ),
+      ],
+    );
+  }
+
   Widget _systemGroup(BuildContext context) {
     return SettingsGroup(
       children: [
@@ -1401,6 +1464,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _sessionManager.baseUrl.removeListener(_syncBaseUrlFromSession);
     _sessionManager.currentUser.removeListener(_syncUsernameFromSession);
     GlobalState.settingsTabRequest.removeListener(_onSettingsTabRequested);
+    GlobalState.networkDiagnosisEnabled.removeListener(_onOptionalToolsChanged);
+    GlobalState.privacyCheckEnabled.removeListener(_onOptionalToolsChanged);
+    GlobalState.repairToolsEnabled.removeListener(_onOptionalToolsChanged);
     _baseUrlController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
