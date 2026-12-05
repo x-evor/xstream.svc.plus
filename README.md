@@ -71,3 +71,14 @@ All download buttons currently point to the latest GitHub release page.
 - [iOS Design](docs/ios-design.md)
 - [FFI Bridge Architecture](docs/ffi-bridge-architecture.md)
 - [MCP Server Guide](docs/xconnect-mcp-server.md)
+- [Apple IAP 1.2.0 上线规划](docs/app-store-workflow/2026-12-05-apple-iap-v1.2.0-plan.md)
+
+## TODO（1.2.0 Apple IAP 上线待办）
+
+详见 [docs/app-store-workflow/2026-12-05-apple-iap-v1.2.0-plan.md](docs/app-store-workflow/2026-12-05-apple-iap-v1.2.0-plan.md)：
+
+- [x] **Phase 1（`1.1.4+18` 合规清理）**：移除桌面账单占位卡、启用应用内注销、可选工具默认关闭（`#362`）
+- [ ] **M1（App Store Connect 与 Vault 前置）**：确认 Paid Applications Agreement / 税务 / 银行账户处于 `Active`；创建 Subscription Group 与 3 个自动续费 SKU（`PLUS-MONTHLY-2026` / `PRO-MONTHLY-V2` / `PRO-YEARLY-V2`）；配置 Server Notifications V2 URL 与 `.p8` 密钥进 Vault
+- [ ] **M2（后端 `accounts` 先行上线）**：Schema 迁移 + `x5c` JWS 验签 + `/api/billing/apple/verify` 与 `/api/billing/apple/notifications` + Stripe 互斥与注销提醒
+- [ ] **M3（客户端 1.2.0 接入）**：开启 Xcode `In-App Purchase` Capability；实现 Swift StoreKit 2 + Pigeon 桥接、`Transaction.updates` 监听、3.1.2 合规订阅页（`XCONNECT_APPLE_IAP_ENABLED` 区分 iOS/MAS 与直装 DMG）
+- [ ] **M4（TestFlight Sandbox 验收与提审）**：跑通「购买 → 强杀补单 → 5 分钟自动续费 → 取消/到期 → 退款 → 恢复购买/防串号 → 注销提醒」，将 3 个新 IAP 商品随 1.2.0 一同提审
