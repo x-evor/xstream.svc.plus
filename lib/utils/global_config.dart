@@ -68,6 +68,11 @@ class GlobalState {
     false,
   );
 
+  /// 连接器页面月度用量与额度卡片开关（默认关闭，用户在设置中心按需开启）
+  static final ValueNotifier<bool> usageSummaryEnabled = ValueNotifier<bool>(
+    false,
+  );
+
   /// 全局代理开关
   static final ValueNotifier<bool> globalProxy = ValueNotifier<bool>(false);
 

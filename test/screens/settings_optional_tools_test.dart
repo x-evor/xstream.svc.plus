@@ -25,6 +25,7 @@ void main() {
     GlobalState.networkDiagnosisEnabled.value = false;
     GlobalState.privacyCheckEnabled.value = false;
     GlobalState.repairToolsEnabled.value = false;
+    GlobalState.usageSummaryEnabled.value = false;
     GlobalState.settingsTabRequest.value = null;
   });
 
@@ -32,6 +33,7 @@ void main() {
     GlobalState.networkDiagnosisEnabled.value = false;
     GlobalState.privacyCheckEnabled.value = false;
     GlobalState.repairToolsEnabled.value = false;
+    GlobalState.usageSummaryEnabled.value = false;
     GlobalState.settingsTabRequest.value = null;
   });
 
@@ -41,26 +43,31 @@ void main() {
     expect(GlobalState.networkDiagnosisEnabled.value, isFalse);
     expect(GlobalState.privacyCheckEnabled.value, isFalse);
     expect(GlobalState.repairToolsEnabled.value, isFalse);
+    expect(GlobalState.usageSummaryEnabled.value, isFalse);
 
     GlobalState.networkDiagnosisEnabled.value = true;
     GlobalState.privacyCheckEnabled.value = true;
     GlobalState.repairToolsEnabled.value = true;
+    GlobalState.usageSummaryEnabled.value = true;
     await pumpEventQueue();
 
     final prefs = await SharedPreferences.getInstance();
     expect(prefs.getBool('experimental.networkDiagnosisEnabled'), isTrue);
     expect(prefs.getBool('experimental.privacyCheckEnabled'), isTrue);
     expect(prefs.getBool('experimental.repairToolsEnabled'), isTrue);
+    expect(prefs.getBool('experimental.usageSummaryEnabled'), isTrue);
 
     SharedPreferences.setMockInitialValues({
       'experimental.networkDiagnosisEnabled': true,
       'experimental.privacyCheckEnabled': true,
       'experimental.repairToolsEnabled': true,
+      'experimental.usageSummaryEnabled': true,
     });
     await ExperimentalFeatures.init();
     expect(GlobalState.networkDiagnosisEnabled.value, isTrue);
     expect(GlobalState.privacyCheckEnabled.value, isTrue);
     expect(GlobalState.repairToolsEnabled.value, isTrue);
+    expect(GlobalState.usageSummaryEnabled.value, isTrue);
   });
 
   testWidgets(
@@ -90,6 +97,7 @@ void main() {
       expect(find.text('网络自诊断'), findsOneWidget);
       expect(find.text('应用隐私检查'), findsOneWidget);
       expect(find.text('冲突检测与一键修复'), findsOneWidget);
+      expect(find.text('本月用量与额度显示'), findsOneWidget);
 
       expect(find.byType(LiveDiagnosisSection), findsNothing);
       expect(find.byType(BrowserPrivacySection), findsNothing);
