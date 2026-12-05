@@ -240,7 +240,8 @@ jobs:
             echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-}"
           } >> "$GITHUB_ENV"
           if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" && "${{ github.event_name }}" != "pull_request" ]]; then
-            echo "::warning title=Android signing::Vault upload keystore unavailable; Android artifacts fall back to debug signing (not suitable for Google Play)."
+            echo "::error title=Android signing::Vault release keystore unavailable; refusing to publish debug-signed artifacts."
+            exit 1
           fi
 
       - name: Install platform dependencies
