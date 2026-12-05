@@ -16,6 +16,7 @@ uname_m="${UNAME_M:-$(uname -m)}"
 branch="${BRANCH:-$(git rev-parse --abbrev-ref HEAD)}"
 build_id="${BUILD_ID:-$(git rev-parse --short=7 HEAD)}"
 build_date="${BUILD_DATE:-$(date '+%Y-%m-%d')}"
+account_deletion_enabled="${XCONNECT_ACCOUNT_DELETION_ENABLED:-true}"
 macos_app_bundle="${MACOS_APP_BUNDLE:-build/macos/Build/Products/Release/xconnect.app}"
 macos_build_lock_dir="${MACOS_BUILD_LOCK_DIR:-build/.macos-build.lock}"
 macos_build_lock_pid_file="${MACOS_BUILD_LOCK_PID_FILE:-${macos_build_lock_dir}/pid}"
@@ -33,6 +34,7 @@ common_dart_defines=(
   --dart-define=BRANCH_NAME="$branch"
   --dart-define=BUILD_ID="$build_id"
   --dart-define=BUILD_DATE="$build_date"
+  --dart-define=XCONNECT_ACCOUNT_DELETION_ENABLED="$account_deletion_enabled"
 )
 
 run_macos_build() {
@@ -108,6 +110,7 @@ run_macos_build() {
         BRANCH="$branch" \
         BUILD_ID="$build_id" \
         BUILD_DATE="$build_date" \
+        XCONNECT_ACCOUNT_DELETION_ENABLED="$account_deletion_enabled" \
         DMG_NAME="$resolved_dmg_name" \
         MACOS_APP_BUNDLE="$macos_app_bundle" \
         MACOS_BUILD_LOCK_DIR="$macos_build_lock_dir" \

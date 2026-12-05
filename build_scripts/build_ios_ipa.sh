@@ -8,6 +8,7 @@ APP_DIR="$ROOT_DIR/build/ios/iphoneos"
 BRANCH="${BRANCH:-$(git -C "$ROOT_DIR" rev-parse --abbrev-ref HEAD)}"
 BUILD_ID="${BUILD_ID:-$(git -C "$ROOT_DIR" rev-parse --short HEAD)}"
 BUILD_DATE="${BUILD_DATE:-$(date '+%Y-%m-%d')}"
+ACCOUNT_DELETION_ENABLED="${XCONNECT_ACCOUNT_DELETION_ENABLED:-true}"
 UNAME_S="${UNAME_S:-$(uname -s)}"
 NO_CODESIGN="${IOS_NO_CODESIGN:-0}"
 
@@ -29,7 +30,8 @@ if [[ "$NO_CODESIGN" == "1" ]]; then
   flutter build ios --release --no-codesign \
     --dart-define=BRANCH_NAME="$BRANCH" \
     --dart-define=BUILD_ID="$BUILD_ID" \
-    --dart-define=BUILD_DATE="$BUILD_DATE"
+    --dart-define=BUILD_DATE="$BUILD_DATE" \
+    --dart-define=XCONNECT_ACCOUNT_DELETION_ENABLED="$ACCOUNT_DELETION_ENABLED"
 
   if [[ ! -d "$APP_DIR/Runner.app" ]]; then
     echo "Unsigned iOS build completed but Runner.app was not found in: $APP_DIR"
@@ -49,7 +51,8 @@ else
     --export-method "$EXPORT_METHOD" \
     --dart-define=BRANCH_NAME="$BRANCH" \
     --dart-define=BUILD_ID="$BUILD_ID" \
-    --dart-define=BUILD_DATE="$BUILD_DATE"
+    --dart-define=BUILD_DATE="$BUILD_DATE" \
+    --dart-define=XCONNECT_ACCOUNT_DELETION_ENABLED="$ACCOUNT_DELETION_ENABLED"
 fi
 
 IPA_PATH="$(find "$IPA_DIR" -maxdepth 1 -type f -name '*.ipa' | head -n1 || true)"

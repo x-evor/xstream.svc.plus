@@ -237,6 +237,9 @@ void main() {
     expect(find.text('UUID'), findsOneWidget);
     expect(find.text('Only VLESS links beginning with vless:// are supported.'),
         findsNothing);
+    expect(find.textContaining('accounts.example.com'), findsNothing);
+    expect(find.textContaining('账单'), findsNothing);
+    expect(find.textContaining('余额'), findsNothing);
   });
 
   testWidgets('default SubscriptionScreen uses multi-field form on desktop',

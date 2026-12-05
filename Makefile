@@ -42,6 +42,7 @@ PATCH := $(shell echo "$(VERSION)" | cut -d. -f3 | cut -d+ -f1)
 BRANCH := $(shell git rev-parse --abbrev-ref HEAD 2>/dev/null || echo "unknown")
 BUILD_ID := $(shell git rev-parse --short=7 HEAD 2>/dev/null || echo "0000000")
 BUILD_DATE := $(shell date '+%Y-%m-%d')
+XCONNECT_ACCOUNT_DELETION_ENABLED ?= true
 
 MAKE_SCRIPT_DIR := scripts/make
 RUN_TARGET_SCRIPT := $(MAKE_SCRIPT_DIR)/run-target.sh
@@ -57,7 +58,7 @@ DMG_NAME := $(shell \
 		echo "xconnect-dev-$(BUILD_ID).dmg"; \
 	fi)
 
-DART_DEFINES := --dart-define=BRANCH_NAME=$(BRANCH) --dart-define=BUILD_ID=$(BUILD_ID) --dart-define=BUILD_DATE=$(BUILD_DATE)
+DART_DEFINES := --dart-define=BRANCH_NAME=$(BRANCH) --dart-define=BUILD_ID=$(BUILD_ID) --dart-define=BUILD_DATE=$(BUILD_DATE) --dart-define=XCONNECT_ACCOUNT_DELETION_ENABLED=$(XCONNECT_ACCOUNT_DELETION_ENABLED)
 
 export PATH := /opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$(PATH)
 
@@ -123,12 +124,14 @@ clean-macos: check-flutter check-macos
 build-macos-arm64: check-flutter check-macos check-git-submodules prepare-macos
 	@UNAME_S="$(UNAME_S)" UNAME_M="$(UNAME_M)" FLUTTER="$(FLUTTER)" \
 		BRANCH="$(BRANCH)" BUILD_ID="$(BUILD_ID)" BUILD_DATE="$(BUILD_DATE)" \
+		XCONNECT_ACCOUNT_DELETION_ENABLED="$(XCONNECT_ACCOUNT_DELETION_ENABLED)" \
 		DMG_NAME="$(DMG_NAME)" \
 		"$(RUN_TARGET_SCRIPT)" macos-arm64
 
 build-macos-x64: check-flutter check-macos check-git-submodules prepare-macos
 	@UNAME_S="$(UNAME_S)" UNAME_M="$(UNAME_M)" FLUTTER="$(FLUTTER)" \
 		BRANCH="$(BRANCH)" BUILD_ID="$(BUILD_ID)" BUILD_DATE="$(BUILD_DATE)" \
+		XCONNECT_ACCOUNT_DELETION_ENABLED="$(XCONNECT_ACCOUNT_DELETION_ENABLED)" \
 		DMG_NAME="$(basename $(DMG_NAME))-x86_64.dmg" \
 		"$(RUN_TARGET_SCRIPT)" macos-intel
 

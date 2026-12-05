@@ -10,6 +10,7 @@ REQUIRE_SIGNING="${1:-${REQUIRE_ANDROID_SIGNING:-false}}"
 BRANCH="${BRANCH:-$(git -C "$ROOT_DIR" rev-parse --abbrev-ref HEAD)}"
 BUILD_ID="${BUILD_ID:-$(git -C "$ROOT_DIR" rev-parse --short HEAD)}"
 BUILD_DATE="${BUILD_DATE:-$(date '+%Y-%m-%d')}"
+ACCOUNT_DELETION_ENABLED="${XCONNECT_ACCOUNT_DELETION_ENABLED:-true}"
 UNAME_S="${UNAME_S:-$(uname -s)}"
 FLUTTER_BIN="${FLUTTER:-flutter}"
 
@@ -130,12 +131,14 @@ echo ">>> Building Android release APK and App Bundle ..."
 "$FLUTTER_BIN" build apk --release \
   --dart-define=BRANCH_NAME="$BRANCH" \
   --dart-define=BUILD_ID="$BUILD_ID" \
-  --dart-define=BUILD_DATE="$BUILD_DATE"
+  --dart-define=BUILD_DATE="$BUILD_DATE" \
+  --dart-define=XCONNECT_ACCOUNT_DELETION_ENABLED="$ACCOUNT_DELETION_ENABLED"
 
 "$FLUTTER_BIN" build appbundle --release \
   --dart-define=BRANCH_NAME="$BRANCH" \
   --dart-define=BUILD_ID="$BUILD_ID" \
-  --dart-define=BUILD_DATE="$BUILD_DATE"
+  --dart-define=BUILD_DATE="$BUILD_DATE" \
+  --dart-define=XCONNECT_ACCOUNT_DELETION_ENABLED="$ACCOUNT_DELETION_ENABLED"
 
 if [[ ! -f "$APK_PATH" ]]; then
   echo "APK build completed but output not found: $APK_PATH"
