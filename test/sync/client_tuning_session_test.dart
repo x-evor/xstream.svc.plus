@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xconnect/services/session/session_manager.dart';
 import 'package:xconnect/services/sync/desktop_sync_service.dart';
 import 'package:xconnect/services/tuning/client_tuning.dart';
+import 'package:xconnect/utils/app_log_file.dart';
 import 'package:xconnect/utils/global_config.dart';
 
 const _tuning = <String, dynamic>{
@@ -25,8 +26,12 @@ void main() {
   final session = SessionManager.instance;
   final sync = DesktopSyncService.instance;
   late Directory support;
+  late bool logFileWasEnabled;
 
   setUp(() async {
+    logFileWasEnabled = AppLogFile.enabled;
+    AppLogFile.enabled = false;
+    await AppLogFile.flush();
     support = await Directory.systemTemp.createTemp('xconnect-sync');
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -47,7 +52,9 @@ void main() {
 
   tearDown(() async {
     session.onSessionReset = null;
+    await AppLogFile.flush();
     await support.delete(recursive: true);
+    AppLogFile.enabled = logFileWasEnabled;
   });
 
   test('signing out during the tuning request discards the old response',
