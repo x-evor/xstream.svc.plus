@@ -10,6 +10,11 @@ This `docs/` directory now has a bilingual canonical layer for the current repos
 - English index / 英文入口: `docs/en/README.md`
 - 中文入口 / Chinese index: `docs/zh/README.md`
 - Engineering reference / 工程实现参考: `docs/engineering/README.md`
+- App Store 1.2.0 IAP Plan / Apple IAP 上线规划: `docs/app-store-workflow/2026-12-05-apple-iap-v1.2.0-plan.md`
+
+## Active TODO / 进行中规划
+
+- [ ] **XConnect 1.2.0 Apple IAP 上线**（见 `docs/app-store-workflow/2026-12-05-apple-iap-v1.2.0-plan.md`）：M1 App Store Connect 协议与 SKU → M2 `accounts` 后端验证与 Webhook → M3 Swift StoreKit 2 + Pigeon → M4 TestFlight Sandbox 全链路验收提审
 
 ## Canonical Bilingual Pages / 双语规范页
 
