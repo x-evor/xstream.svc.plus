@@ -189,4 +189,104 @@ void main() {
     await sync.syncNow();
     expect(store.notice, isNull);
   });
+
+  test('plus sync picks up hk-xconnect-01 alongside both jp nodes after prior jp-only sync', () async {
+    var includeHk = false;
+    sync.client = MockClient((request) async {
+      if (request.url.path.endsWith('/network-access')) {
+        return http.Response(
+          jsonEncode({
+            'accountId': 'plus-account-1',
+            'mode': 'personal',
+            'allowed': true,
+          }),
+          200,
+        );
+      }
+      if (!request.url.path.endsWith('/nodes')) {
+        return http.Response('', 404);
+      }
+      final nodes = [
+        if (includeHk)
+          {
+            'name': 'hk-xconnect-01.svc.plus',
+            'region': 'hk',
+            'pool_count': 1,
+            'open_to_users': true,
+            'address': 'hk-xconnect-01.svc.plus',
+            'port': 443,
+            'transport': 'xhttp',
+            'path': '/split',
+            'mode': 'auto',
+            'security': 'tls',
+            'resource_class': 'plus',
+            'routing_pool': 'Media-Pool',
+            'pricing_group': 'plus',
+            'server_name': 'hk-xconnect-01.svc.plus',
+            'uri_scheme_xhttp':
+                'vless://aaaaaaaa-1111-4111-8111-111111111111@hk-xconnect-01.svc.plus:443'
+                    '?encryption=none&type=xhttp&security=tls&host=hk-xconnect-01.svc.plus'
+                    '&path=%2Fsplit&mode=auto&sni=hk-xconnect-01.svc.plus&fp=chrome'
+                    '&alpn=h2%2Chttp%2F1.1%2Ch3#hk-xconnect-01.svc.plus',
+          },
+        {
+          'name': 'jp-xconnect-01.svc.plus',
+          'region': 'jp',
+          'pool_count': 1,
+          'open_to_users': true,
+          'address': 'jp-xconnect-01.svc.plus',
+          'port': 443,
+          'transport': 'xhttp',
+          'path': '/split',
+          'mode': 'auto',
+          'security': 'tls',
+          'resource_class': 'free',
+          'routing_pool': 'Media-Pool',
+          'pricing_group': 'free',
+          'server_name': 'jp-xconnect-01.svc.plus',
+          'uri_scheme_xhttp':
+              'vless://aaaaaaaa-1111-4111-8111-111111111111@jp-xconnect-01.svc.plus:443'
+                  '?encryption=none&type=xhttp&security=tls&host=jp-xconnect-01.svc.plus'
+                  '&path=%2Fsplit&mode=auto&sni=jp-xconnect-01.svc.plus&fp=chrome'
+                  '&alpn=h2%2Chttp%2F1.1%2Ch3#jp-xconnect-01.svc.plus',
+        },
+        {
+          'name': 'jp-xconnect-02.svc.plus',
+          'region': 'jp',
+          'pool_count': 1,
+          'open_to_users': true,
+          'address': 'jp-xconnect-02.svc.plus',
+          'port': 443,
+          'transport': 'xhttp',
+          'path': '/split',
+          'mode': 'auto',
+          'security': 'tls',
+          'resource_class': 'plus',
+          'routing_pool': 'Media-Pool',
+          'pricing_group': 'plus',
+          'server_name': 'jp-xconnect-02.svc.plus',
+          'uri_scheme_xhttp':
+              'vless://aaaaaaaa-1111-4111-8111-111111111111@jp-xconnect-02.svc.plus:443'
+                  '?encryption=none&type=xhttp&security=tls&host=jp-xconnect-02.svc.plus'
+                  '&path=%2Fsplit&mode=auto&sni=jp-xconnect-02.svc.plus&fp=chrome'
+                  '&alpn=h2%2Chttp%2F1.1%2Ch3#jp-xconnect-02.svc.plus',
+        },
+      ];
+      return http.Response(jsonEncode(nodes), 200);
+    });
+
+    final first = await sync.syncNow(manual: true);
+    expect(first.success, isTrue);
+    expect(VpnConfig.nodes.map((n) => n.managedNodeId),
+        ['jp-xconnect-01.svc.plus', 'jp-xconnect-02.svc.plus']);
+
+    includeHk = true;
+    final second = await sync.syncNow(manual: true);
+    expect(second.success, isTrue);
+    expect(VpnConfig.nodes.map((n) => n.managedNodeId), [
+      'jp-xconnect-01.svc.plus',
+      'jp-xconnect-02.svc.plus',
+      'hk-xconnect-01.svc.plus',
+    ]);
+  });
 }
