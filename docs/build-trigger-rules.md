@@ -44,3 +44,7 @@ on:
       - '.github/workflows/build-and-release.yml'
 
   workflow_dispatch:
+
+## 下载发布矩阵
+
+`build-and-release.yml` 的主分支、`v*` tag 和手动发布会构建 Linux x64、Windows x64、macOS Apple Silicon、iOS arm64 和 Android；发布矩阵不再包含 macOS x64。Linux x64 的公开矩阵列出 DEB、RPM 与 TAR.GZ，历史 GitHub Release 仍保留原有产物。Android 正式构建须读取 `kv/data/github-actions/xconnect-android-play-signing` 的发布签名，发布矩阵须同步到 OSS 和 R2；密钥或镜像凭据缺失时发布失败。PR 验证使用测试签名。
