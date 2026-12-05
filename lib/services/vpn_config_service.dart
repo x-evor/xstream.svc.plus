@@ -171,7 +171,7 @@ class VpnNode {
 
 class VpnConfig {
   static const legacyCompatibilityNodeName = 'tky-proxy.svc.plus';
-  static const _regionalNodeCodes = ['jp', 'ph', 'sg', 'us'];
+  static const _regionalNodeCodes = ['hk', 'jp', 'ph', 'sg', 'us'];
   static const _tunInboundTag = 'tun-in';
   static const _socksInboundTag = 'socks-in';
   static const _httpInboundTag = 'http-in';
