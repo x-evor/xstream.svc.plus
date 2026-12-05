@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../services/account_deletion_service.dart';
 import '../services/account_usage_service.dart';
 
 import 'package:flutter/services.dart';
@@ -13,6 +14,7 @@ import '../services/sync/desktop_sync_service.dart';
 import '../services/sync/sync_state.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/app_theme.dart';
+import '../widgets/account_deletion_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -26,7 +28,9 @@ class _LoginScreenState extends State<LoginScreen> {
     'github.com',
     '/ai-workspace-xstream/xconnect-edge-agent',
   );
-  static final _registration = Uri.https('xconnect.svc.plus', '/register');
+  static final _registration = Uri.https('xconnect.svc.plus', '/register', {
+    'returnTo': '/register/complete',
+  });
 
   final _formKey = GlobalKey<FormState>();
   final _usageService = AccountUsageService();
@@ -35,6 +39,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _reauthenticating = false;
   bool _submitting = false;
   bool _registerMode = false;
+  bool _clearingDeletedSession = false;
   String? _submissionErrorKey;
 
   final SessionManager _sessionManager = SessionManager.instance;
@@ -254,6 +259,34 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _handleAccountDeletion() async {
+    final session = AccountDeletionSession.capture(_sessionManager);
+    if (session == null) return;
+    final pending = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => AccountDeletionDialog(session: session),
+    );
+    if (pending != true) return;
+    if (mounted) {
+      setState(() => _clearingDeletedSession = true);
+      _showDeletionMessage('accountDeletionPending');
+    }
+    try {
+      await session.logoutIfCurrent();
+    } on Exception {
+      if (mounted) _showDeletionMessage('accountDeletionLogoutFailed');
+    } finally {
+      if (mounted) setState(() => _clearingDeletedSession = false);
+    }
+  }
+
+  void _showDeletionMessage(String key) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.l10n.get(key))),
+    );
+  }
+
   Future<void> _handleSyncNow() async {
     final result = await _syncService.syncNow(manual: true);
     if (!mounted ||
@@ -275,6 +308,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_clearingDeletedSession) {
+      return const Center(child: CircularProgressIndicator());
+    }
     return ValueListenableBuilder<SessionStatus>(
       valueListenable: _sessionManager.status,
       builder: (context, status, _) {
@@ -375,6 +411,12 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ],
               ),
+              if (AccountDeletionSession.capture(_sessionManager) != null)
+                TextButton(
+                  onPressed: _handleAccountDeletion,
+                  style: TextButton.styleFrom(foregroundColor: xc.error),
+                  child: Text(context.l10n.get('accountDeletionTitle')),
+                ),
             ],
           ),
         ),

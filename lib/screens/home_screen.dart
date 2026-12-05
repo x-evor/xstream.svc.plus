@@ -10,6 +10,7 @@ import '../../services/permission_guide_service.dart';
 import '../../services/desktop/desktop_platform_capabilities.dart';
 import '../../services/vpn_config_service.dart';
 import '../widgets/permission_guide_dialog.dart';
+import '../widgets/vpn_privacy_disclosure.dart';
 import '../widgets/log_console.dart' show LogLevel;
 import '../utils/app_theme.dart';
 
@@ -635,6 +636,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         hasLiveTunnel: _hasActiveConnection,
         tunnelPending: _tunnelPending,
       );
+      if (!stopOnly) {
+        final accepted = await confirmVpnPrivacyDisclosure(context);
+        if (!mounted || !accepted) return;
+      }
       final previousNode = _activeNode;
       if (stopOnly || (previousNode.isNotEmpty && previousNode != nodeName)) {
         setState(() => _stopRequested = true);

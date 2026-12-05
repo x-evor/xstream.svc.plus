@@ -1,5 +1,9 @@
 # Unreleased
 
+- Show the VPN privacy disclosure before the first connection initiated from Home or the tray.
+- Return users to XConnect after browser registration through a dedicated completion page. The App uses Accounts sign-in and the standalone website retains its social sign-in options.
+- Add a release-gated account deletion request for the managed Accounts service. A successful request signs the user out and reports that deletion is pending.
+
 - Default XHTTP connections to `stream-up` when no saved mode or control-plane setting applies.
 
 - Wait for the system VPN to release the tunnel before reporting a disconnect on Android, iOS, macOS, Windows, and Linux.
