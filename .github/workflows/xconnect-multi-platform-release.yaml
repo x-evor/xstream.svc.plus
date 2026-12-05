@@ -138,12 +138,6 @@ jobs:
             artifact_name: build-macos-arm64
             artifact_paths: |
               build/macos/*.dmg
-          - platform: macos
-            arch: x64
-            runs_on: macos-26
-            artifact_name: build-macos-x64
-            artifact_paths: |
-              build/macos/*.dmg
           - platform: ios
             arch: arm64
             runs_on: macos-26
@@ -169,10 +163,8 @@ jobs:
     env:
       PLATFORM: ${{ matrix.platform }}
       ARCH: ${{ matrix.arch }}
-      # GitHub Release publishing must not be blocked by a missing upload key.
-      # Set repository variable XCONNECT_REQUIRE_ANDROID_SIGNING=true once the
-      # Vault keystore is provisioned to enforce release signing again.
-      REQUIRE_ANDROID_SIGNING: ${{ github.event_name != 'pull_request' && vars.XCONNECT_REQUIRE_ANDROID_SIGNING == 'true' }}
+      # PRs use verification signing; published Android artifacts require the release key.
+      REQUIRE_ANDROID_SIGNING: ${{ github.event_name != 'pull_request' }}
 
     steps:
       - name: Checkout source
@@ -210,7 +202,7 @@ jobs:
 
       - name: Load Vault secrets (Android)
         id: vault_android
-        continue-on-error: ${{ vars.XCONNECT_REQUIRE_ANDROID_SIGNING != 'true' }}
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         # Pull requests use the explicit verification-signing fallback and
         # must never read the Android upload key from Vault. Release branches,
         # tags, and manual production runs retain the Vault-backed key path.
@@ -244,7 +236,8 @@ jobs:
             echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-}"
           } >> "$GITHUB_ENV"
           if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" && "${{ github.event_name }}" != "pull_request" ]]; then
-            echo "::warning title=Android signing::Vault upload keystore unavailable; Android artifacts fall back to debug signing (not suitable for Google Play)."
+            echo "::error title=Android signing::Vault release keystore unavailable; refusing to publish debug-signed artifacts."
+            exit 1
           fi
 
       - name: Install platform dependencies

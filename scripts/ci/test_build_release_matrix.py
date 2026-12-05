@@ -21,12 +21,12 @@ import update_readme_downloads  # noqa: E402
 class BuildReleaseMatrixTests(unittest.TestCase):
     SAMPLE_FILES = (
         "xconnect.dmg",
-        "xconnect-macos-x64.dmg",
         "xconnect-latest-33947f3.dmg",
         "xconnect-windows.msi",
         "xconnect-windows.zip",
         "xconnect-linux-amd64.deb",
         "xconnect-linux-x86_64.rpm",
+        "xconnect-linux-x64.tar.gz",
         "xconnect-linux.AppImage",
         "xconnect-linux.zip",
         "app-release.apk",
@@ -98,14 +98,14 @@ class BuildReleaseMatrixTests(unittest.TestCase):
             platforms = {p["id"]: p for p in stable_doc["channels"]["stable"]["platforms"]}
             self.assertEqual(
                 [pkg["name"] for pkg in platforms["macos"]["packages"]],
-                ["xconnect.dmg", "xconnect-macos-x64.dmg"],
+                ["xconnect.dmg"],
             )
             self.assertEqual(
                 [pkg["arch"] for pkg in platforms["macos"]["packages"]],
-                ["arm64", "x64"],
+                ["arm64"],
             )
             self.assertEqual([pkg["name"] for pkg in platforms["windows"]["packages"]], ["xconnect-windows.msi", "xconnect-windows.zip"])
-            self.assertEqual(len(platforms["linux"]["packages"]), 4)
+            self.assertEqual([pkg["name"] for pkg in platforms["linux"]["packages"]], ["xconnect-linux-amd64.deb", "xconnect-linux-x86_64.rpm", "xconnect-linux-x64.tar.gz"])
             self.assertEqual(platforms["ios"]["packages"][0]["audience"], "sideload")
             self.assertEqual([pkg["name"] for pkg in platforms["android"]["packages"]], ["app-release.apk"])
 
@@ -160,8 +160,7 @@ class BuildReleaseMatrixTests(unittest.TestCase):
             self.assertIn("xconnect-linux-amd64.deb", table)
             self.assertIn("app-release.apk", table)
             self.assertIn("xconnect.ipa", table)
-            self.assertIn("| macOS | x64 |", table)
-            self.assertIn("xconnect-macos-x64.dmg", table)
+            self.assertNotIn("xconnect-macos-x64.dmg", table)
 
 
 if __name__ == "__main__":
