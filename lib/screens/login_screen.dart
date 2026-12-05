@@ -14,6 +14,7 @@ import '../services/sync/desktop_sync_service.dart';
 import '../services/sync/sync_state.dart';
 import '../l10n/app_localizations.dart';
 import '../utils/app_theme.dart';
+import '../utils/global_config.dart';
 import '../widgets/account_deletion_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -56,6 +57,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _usernameController.text = _sessionManager.currentUser.value ?? '';
     _sessionManager.status.addListener(_refreshUsage);
     _syncService.syncing.addListener(_onSyncChanged);
+    GlobalState.usageSummaryEnabled.addListener(_refreshUsage);
     _refreshUsage();
     _usageTimer = Timer.periodic(
       const Duration(minutes: 1),
@@ -68,6 +70,7 @@ class _LoginScreenState extends State<LoginScreen> {
     _usageTimer?.cancel();
     _sessionManager.status.removeListener(_refreshUsage);
     _syncService.syncing.removeListener(_onSyncChanged);
+    GlobalState.usageSummaryEnabled.removeListener(_refreshUsage);
     _baseUrlController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
@@ -89,8 +92,10 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _refreshUsage() {
     if (!mounted) return;
+    final shouldLoad =
+        _sessionManager.isLoggedIn && GlobalState.usageSummaryEnabled.value;
     setState(() {
-      _usage = _sessionManager.isLoggedIn ? _loadUsage() : null;
+      _usage = shouldLoad ? _loadUsage() : null;
     });
   }
 
@@ -356,8 +361,18 @@ class _LoginScreenState extends State<LoginScreen> {
 
               // Sync status card
               _buildSyncStatusCard(context),
-              const SizedBox(height: 16),
-              _buildUsageCard(context),
+              ValueListenableBuilder<bool>(
+                valueListenable: GlobalState.usageSummaryEnabled,
+                builder: (context, showUsageSummary, _) {
+                  if (!showUsageSummary) return const SizedBox.shrink();
+                  return Column(
+                    children: [
+                      const SizedBox(height: 16),
+                      _buildUsageCard(context),
+                    ],
+                  );
+                },
+              ),
 
               const SizedBox(height: 24),
 

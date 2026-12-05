@@ -198,6 +198,9 @@ class AppLocalizations {
       'repairToolsTitle': 'Conflict check & quick repair',
       'repairToolsToggleHint':
           'Scan for VPN/DNS conflicts and show guided network repair actions.',
+      'usageSummaryTitle': 'Monthly usage & allowance summary',
+      'usageSummaryToggleHint':
+          'Show the monthly traffic usage and allowance card on the Connectors page.',
       'browserPrivacySystemZone': 'System time zone',
       'browserPrivacySystemLanguages': 'System preferred languages',
       'browserPrivacySystemRegion': 'System locale region',
@@ -760,6 +763,8 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
       'browserPrivacyToggleHint': '显示本机时区、语言、DNS 与浏览器出口检查工具。',
       'repairToolsTitle': '冲突检测与一键修复',
       'repairToolsToggleHint': '扫描 VPN/DNS 冲突并显示网络引导修复工具。',
+      'usageSummaryTitle': '本月用量与额度显示',
+      'usageSummaryToggleHint': '在连接器账号页显示本月工作区流量用量与额度卡片。',
       'browserPrivacySystemZone': '系统时区',
       'browserPrivacySystemLanguages': '系统首选语言',
       'browserPrivacySystemRegion': '系统区域设置',
