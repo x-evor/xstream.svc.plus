@@ -141,12 +141,6 @@ jobs:
             artifact_name: build-macos-arm64
             artifact_paths: |
               build/macos/*.dmg
-          - platform: macos
-            arch: x64
-            runs_on: macos-26-intel
-            artifact_name: build-macos-x64
-            artifact_paths: |
-              build/macos/*.dmg
           - platform: ios
             arch: arm64
             runs_on: macos-26
@@ -172,10 +166,8 @@ jobs:
     env:
       PLATFORM: ${{ matrix.platform }}
       ARCH: ${{ matrix.arch }}
-      # GitHub Release publishing must not be blocked by a missing upload key.
-      # Set repository variable XCONNECT_REQUIRE_ANDROID_SIGNING=true once the
-      # Vault keystore is provisioned to enforce release signing again.
-      REQUIRE_ANDROID_SIGNING: ${{ github.event_name != 'pull_request' && vars.XCONNECT_REQUIRE_ANDROID_SIGNING == 'true' }}
+      # PRs use verification signing; published Android artifacts require the release key.
+      REQUIRE_ANDROID_SIGNING: ${{ github.event_name != 'pull_request' }}
 
     steps:
       - name: Checkout source
@@ -214,7 +206,7 @@ jobs:
 
       - name: Load Vault secrets (Android)
         id: vault_android
-        continue-on-error: ${{ vars.XCONNECT_REQUIRE_ANDROID_SIGNING != 'true' }}
+        continue-on-error: ${{ github.event_name == 'pull_request' }}
         # Pull requests use the explicit verification-signing fallback and
         # must never read the Android upload key from Vault. Release branches,
         # tags, and manual production runs retain the Vault-backed key path.
@@ -227,10 +219,10 @@ jobs:
           jwtGithubAudience: vault
           ignoreNotFound: true
           secrets: |
-            kv/data/github-actions/xconnect-app ANDROID_KEYSTORE_BASE64 | ANDROID_KEYSTORE_BASE64 ;
-            kv/data/github-actions/xconnect-app ANDROID_KEYSTORE_PASSWORD | ANDROID_KEYSTORE_PASSWORD ;
-            kv/data/github-actions/xconnect-app ANDROID_KEY_ALIAS | ANDROID_KEY_ALIAS ;
-            kv/data/github-actions/xconnect-app ANDROID_KEY_PASSWORD | ANDROID_KEY_PASSWORD
+            kv/data/github-actions/xconnect-android-play-signing ANDROID_KEYSTORE_BASE64 | ANDROID_KEYSTORE_BASE64 ;
+            kv/data/github-actions/xconnect-android-play-signing ANDROID_KEYSTORE_PASSWORD | ANDROID_KEYSTORE_PASSWORD ;
+            kv/data/github-actions/xconnect-android-play-signing ANDROID_KEY_ALIAS | ANDROID_KEY_ALIAS ;
+            kv/data/github-actions/xconnect-android-play-signing ANDROID_KEY_PASSWORD | ANDROID_KEY_PASSWORD
 
       - name: Export Android signing secrets
         if: ${{ matrix.platform == 'android' }}
@@ -248,7 +240,8 @@ jobs:
             echo "ANDROID_KEY_PASSWORD=${ANDROID_KEY_PASSWORD:-}"
           } >> "$GITHUB_ENV"
           if [[ -z "${ANDROID_KEYSTORE_BASE64:-}" && "${{ github.event_name }}" != "pull_request" ]]; then
-            echo "::warning title=Android signing::Vault upload keystore unavailable; Android artifacts fall back to debug signing (not suitable for Google Play)."
+            echo "::error title=Android signing::Vault release keystore unavailable; refusing to publish debug-signed artifacts."
+            exit 1
           fi
 
       - name: Install platform dependencies
@@ -323,7 +316,7 @@ jobs:
 
       - name: Load Vault storage secrets
         id: vault_mirrors
-        continue-on-error: ${{ vars.XCONNECT_REQUIRE_MIRROR_SYNC != 'true' }}
+        continue-on-error: false
         uses: hashicorp/vault-action@v4
         with:
           url: https://vault.svc.plus
@@ -353,7 +346,7 @@ jobs:
           RELEASE_CHANNEL: ${{ needs.prepare-release.outputs.release_channel }}
           COMMIT_SHA: ${{ needs.prepare-release.outputs.commit_sha }}
           WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          REQUIRE_MIRROR_SYNC: ${{ vars.XCONNECT_REQUIRE_MIRROR_SYNC == 'true' }}
+          REQUIRE_MIRROR_SYNC: "true"
           OSS_ACCESS_KEY_ID: ${{ steps.vault_mirrors.outputs.OSS_ACCESS_KEY_ID }}
           OSS_ACCESS_KEY_SECRET: ${{ steps.vault_mirrors.outputs.OSS_ACCESS_KEY_SECRET }}
           OSS_BUCKET: ${{ steps.vault_mirrors.outputs.OSS_BUCKET }}
