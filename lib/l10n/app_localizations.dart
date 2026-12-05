@@ -6,6 +6,9 @@ class AppLocalizations {
 
   static const _localizedValues = <String, Map<String, String>>{
     'en': {
+      'vpnPrivacyDisclosureTitle': 'Before you connect',
+      'vpnPrivacyDisclosureBody': 'XConnect forwards your traffic through the server you select to provide connectivity and acceleration. XConnect-operated servers use AWS Lightsail and UCloud VPS. Server logs are kept for three days for maintenance and troubleshooting. XConnect does not grant third parties access to user data. If you use another server or DNS resolver, its operator handles the traffic or queries it receives. Privacy policy: https://xworktech.com/privacy/',
+      'vpnPrivacyDisclosureContinue': 'Continue to connect',
       'usageMonthly': 'Month to date / allowance',
       'usageLoading': 'Loading…',
       'usageUnavailable': 'Usage unavailable',
@@ -473,6 +476,36 @@ class AppLocalizations {
       'login': 'Connect Account',
       'verifyMfa': 'Verify MFA',
       'logout': 'Logout',
+      'accountDeletionTitle': 'Delete account',
+      'accountDeletionBody':
+          'Submitting a deletion request disables access to this account and signs you out. Your request will be pending while it is processed. Connection configurations saved on this device are kept.',
+      'accountDeletionUseEmail': 'Use email code for a passwordless account',
+      'accountDeletionSendEmail': 'Send email code',
+      'accountDeletionEmailCode': 'Email verification code',
+      'accountDeletionMfa': 'Authenticator code (if enabled)',
+      'accountDeletionMfaRequired': 'Enter your current authenticator code',
+      'accountDeletionSubmit': 'Submit deletion request',
+      'accountDeletionPending':
+          'Account deletion request accepted. Deletion is pending.',
+      'accountDeletionEmailSent':
+          'Check your verified email. The code expires in 10 minutes.',
+      'accountDeletionEmailRequired':
+          'Request a code from your verified email to continue.',
+      'accountDeletionEmailUnavailable':
+          'Email verification requires a verified email on a passwordless account.',
+      'accountDeletionProofInvalid':
+          'Check your password or request a fresh email code.',
+      'accountDeletionSessionChanged':
+          'This session is no longer valid for this request. Close this dialog and sign in again if needed.',
+      'accountDeletionRateLimited':
+          'Too many attempts. Wait before trying again.',
+      'accountDeletionProtected':
+          'This account is ineligible for self-service deletion.',
+      'accountDeletionFailed': 'The request failed. Try again later.',
+      'accountDeletionUnconfirmed':
+          'The server did not confirm the deletion request. Your local session is still present.',
+      'accountDeletionLogoutFailed':
+          'Deletion is pending. The app could not finish clearing saved sign-in data.',
       'mfaCode': 'MFA Code',
       'mfaCodeMissing': 'Please input MFA code',
       'mfaRequiredHint': 'Enter the 6-digit code from your authenticator app',
@@ -554,6 +587,9 @@ curl -I --max-time 15 https://grok.com
 curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
     },
     'zh': {
+      'vpnPrivacyDisclosureTitle': '连接前的隐私说明',
+      'vpnPrivacyDisclosureBody': 'XConnect 通过你选择的服务端转发流量，提供网络连接和加速。XConnect 运营的节点托管在 AWS Lightsail 和 UCloud VPS。服务端日志保留三天，用于维护和故障排查。XConnect 不向第三方授予用户数据访问权限。如果使用其他节点或 DNS 解析器，由其运营方处理收到的流量或查询。隐私政策：https://xworktech.com/privacy/',
+      'vpnPrivacyDisclosureContinue': '继续连接',
       'usageMonthly': '本月用量 / 额度',
       'usageLoading': '正在加载…',
       'usageUnavailable': '暂时无法获取用量',
@@ -961,6 +997,26 @@ curl -I --proxy socks5h://127.0.0.1:1080 --max-time 15 https://grok.com''',
       'login': '连接账号',
       'verifyMfa': '验证 MFA',
       'logout': '退出登录',
+      'accountDeletionTitle': '删除账号',
+      'accountDeletionBody':
+          '提交删除申请后，此账号将无法访问，你将退出登录。申请将在处理期间显示为待处理。本机已保存的连接配置会保留。',
+      'accountDeletionUseEmail': '无密码账号使用邮箱验证码',
+      'accountDeletionSendEmail': '发送邮箱验证码',
+      'accountDeletionEmailCode': '邮箱验证码',
+      'accountDeletionMfa': '验证器验证码（如已启用）',
+      'accountDeletionMfaRequired': '请输入当前的验证器验证码',
+      'accountDeletionSubmit': '提交删除申请',
+      'accountDeletionPending': '已受理账号删除申请，等待处理。',
+      'accountDeletionEmailSent': '请查收已验证邮箱中的邮件。验证码将在 10 分钟后过期。',
+      'accountDeletionEmailRequired': '请获取已验证邮箱的验证码后继续。',
+      'accountDeletionEmailUnavailable': '邮箱验证仅适用于已验证邮箱的无密码账号。',
+      'accountDeletionProofInvalid': '请检查密码或重新获取邮箱验证码。',
+      'accountDeletionSessionChanged': '当前会话已无法用于此申请。请关闭窗口，并在需要时重新登录。',
+      'accountDeletionRateLimited': '尝试次数过多，请稍后重试。',
+      'accountDeletionProtected': '此账号无法自助申请删除。',
+      'accountDeletionFailed': '请求失败，请稍后重试。',
+      'accountDeletionUnconfirmed': '服务器未确认删除申请，本地会话仍保留。',
+      'accountDeletionLogoutFailed': '删除申请待处理。应用未能完整清除保存的登录数据。',
       'mfaCode': 'MFA 验证码',
       'mfaCodeMissing': '请输入 MFA 验证码',
       'mfaRequiredHint': '请输入认证器中的 6 位验证码',

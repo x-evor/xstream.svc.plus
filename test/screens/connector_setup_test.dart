@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -156,4 +157,77 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     },
   );
+
+  testWidgets('registration opens the fixed Portal URL in an external browser',
+      (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({
+      'session.baseUrl': 'https://accounts.example',
+    });
+    final session = SessionManager.instance;
+    session.onSessionReset = null;
+    await session.init();
+
+    const launcherChannel = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final launches = <MethodCall>[];
+    messenger.setMockMethodCallHandler(launcherChannel, (call) async {
+      launches.add(call);
+      return true;
+    });
+    addTearDown(
+        () => messenger.setMockMethodCallHandler(launcherChannel, null));
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        localizationsDelegates: [AppLocalizations.delegate],
+        locale: Locale('en'),
+        home: Scaffold(body: LoginScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final connectorButtons = find.bySubtype<ButtonStyleButton>();
+    final providerAction = find.descendant(
+      of: connectorButtons,
+      matching: find.textContaining(
+        RegExp(r'Google|Apple|GitHub|Microsoft|Facebook|third.party',
+            caseSensitive: false),
+        findRichText: true,
+      ),
+    );
+    expect(providerAction, findsNothing);
+    expect(connectorButtons, findsNWidgets(3));
+
+    final switchToRegister = find.text('Need an XConnect account?');
+    await tester.ensureVisible(switchToRegister);
+    await tester.tap(switchToRegister);
+    await tester.pumpAndSettle();
+    expect(launches, isEmpty);
+    expect(providerAction, findsNothing);
+    expect(connectorButtons, findsNWidgets(3));
+    expect(find.widgetWithText(OutlinedButton, 'View self-hosting guide'),
+        findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Already have an account?'),
+        findsOneWidget);
+
+    final register =
+        find.widgetWithText(ElevatedButton, 'Create an XConnect account');
+    await tester.ensureVisible(register);
+    await tester.tap(register);
+    await tester.pumpAndSettle();
+
+    final launch = launches.single;
+    expect(launch.method, 'launch');
+    expect(
+      Uri.parse(launch.arguments['url'] as String),
+      Uri.https('xconnect.svc.plus', '/register', {
+        'returnTo': '/register/complete',
+      }),
+    );
+    expect(launch.arguments['useSafariVC'], isFalse);
+    expect(launch.arguments['useWebView'], isFalse);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

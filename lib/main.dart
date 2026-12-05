@@ -33,6 +33,7 @@ import 'services/tun_settings_service.dart';
 import 'services/traffic_routing.dart';
 import 'services/tuning/client_tuning.dart';
 import 'widgets/permission_guide_dialog.dart';
+import 'widgets/vpn_privacy_disclosure.dart';
 import 'widgets/log_console.dart' show LogLevel;
 import 'widgets/app_breadcrumb.dart';
 import 'package:file_picker/file_picker.dart';
@@ -427,6 +428,9 @@ class _MainPageState extends State<MainPage> with WidgetsBindingObserver {
       }
       nodeName = VpnConfig.nodes.first.name;
     }
+    if (!mounted) return;
+    final accepted = await confirmVpnPrivacyDisclosure(context);
+    if (!mounted || !accepted) return;
     final useTunMode = NativeBridge.isTunMode;
     final message = useTunMode
         ? await NativeBridge.startNodeForTunnel(nodeName)
