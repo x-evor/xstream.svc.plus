@@ -54,6 +54,20 @@ class GlobalState {
     false,
   );
 
+  /// 网络自诊断面板开关（默认关闭，用户在设置中心按需开启）
+  static final ValueNotifier<bool> networkDiagnosisEnabled =
+      ValueNotifier<bool>(false);
+
+  /// 应用隐私检查面板开关（默认关闭，用户在设置中心按需开启）
+  static final ValueNotifier<bool> privacyCheckEnabled = ValueNotifier<bool>(
+    false,
+  );
+
+  /// 冲突检测与一键修复面板开关（默认关闭，用户在设置中心按需开启）
+  static final ValueNotifier<bool> repairToolsEnabled = ValueNotifier<bool>(
+    false,
+  );
+
   /// 全局代理开关
   static final ValueNotifier<bool> globalProxy = ValueNotifier<bool>(false);
 

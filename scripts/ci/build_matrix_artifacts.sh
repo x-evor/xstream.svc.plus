@@ -12,12 +12,15 @@ fi
 build_id="${BUILD_ID:-$(git rev-parse --short HEAD)}"
 build_id="${build_id:0:7}"
 build_date="${BUILD_DATE:-$(date -u '+%Y-%m-%d')}"
-export BRANCH="$branch_name" BUILD_ID="$build_id" BUILD_DATE="$build_date"
+account_deletion_enabled="${XCONNECT_ACCOUNT_DELETION_ENABLED:-true}"
+export BRANCH="$branch_name" BUILD_ID="$build_id" BUILD_DATE="$build_date" \
+  XCONNECT_ACCOUNT_DELETION_ENABLED="$account_deletion_enabled"
 
 flutter_build_metadata=(
   --dart-define=BRANCH_NAME="$branch_name"
   --dart-define=BUILD_ID="$build_id"
   --dart-define=BUILD_DATE="$build_date"
+  --dart-define=XCONNECT_ACCOUNT_DELETION_ENABLED="$account_deletion_enabled"
 )
 
 flutter pub get

@@ -17,6 +17,8 @@ _xconnect_inject_dart_defines() {
 
   local resolved_build_date="${BUILD_DATE:-$(date '+%Y-%m-%d')}"
   local resolved_branch="${BRANCH:-${BRANCH_NAME:-$(git -C "$repo_root" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)}}"
+  local resolved_account_deletion="${XCONNECT_ACCOUNT_DELETION_ENABLED:-true}"
+  local has_account_deletion=0
 
   local -a entries=()
   if [[ -n "${DART_DEFINES:-}" ]]; then
@@ -37,6 +39,11 @@ _xconnect_inject_dart_defines() {
             ;;
         esac
       fi
+      case "$decoded" in
+        XCONNECT_ACCOUNT_DELETION_ENABLED=*)
+          has_account_deletion=1
+          ;;
+      esac
       entries+=("$token")
     done
   fi
@@ -50,6 +57,10 @@ _xconnect_inject_dart_defines() {
       encoded="$(printf '%s' "$kv" | base64 | tr -d '\r\n')"
       entries+=("$encoded")
     done
+  fi
+
+  if [[ "$has_account_deletion" -eq 0 ]]; then
+    entries+=("$(printf '%s' "XCONNECT_ACCOUNT_DELETION_ENABLED=${resolved_account_deletion}" | base64 | tr -d '\r\n')")
   fi
 
   local joined=""
