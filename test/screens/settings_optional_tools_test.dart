@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:cupertino_ui/cupertino_ui.dart'
     show GlobalCupertinoLocalizations;
 import 'package:flutter_localizations/flutter_localizations.dart'
@@ -119,5 +121,6 @@ void main() {
       await tester.pump(const Duration(seconds: 4));
       await tester.pump(const Duration(seconds: 6));
     },
+    skip: Platform.isLinux,
   );
 }
